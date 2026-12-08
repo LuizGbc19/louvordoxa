@@ -1,13 +1,15 @@
--- DOXA_Playlist_Sync.lua (v3.1)
+-- DOXA_Playlist_Sync.lua (v3.2)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
 --    * Centro (0.0): Pastas (BATERIA, INSTRUMENTOS COM TRASTES, TECLADOS) para preservar L/R dos filhos
 -- 2. Conecta automaticamente a track "Holyrics MIDI" na porta loopMIDI do Windows.
--- 3. Sincroniza nomes das abas (Playlist), dispara notas MIDI p/ Holyrics, envia a track "Lyrics" ao vivo e executa Fade Out (5s).
+-- 3. Sincroniza nomes das abas (Playlist), dispara notas MIDI p/ Holyrics, envia a track "Lyrics" ao vivo,
+--    executa Fade Out (5s), faz Loop de Regiao SEM voltar o cursor, e envia cifras .txt locais p/ o Teleprompter do Remote.
 
 local last_tabs_payload = ""
 local last_lyrics_payload = ""
+local last_chord_proj = nil
 local configured_projects = {}
 local pending_note_offs = {}
 
@@ -48,7 +50,6 @@ local function is_holyrics_midi_track(low)
 end
 
 local function is_lyrics_track(low)
-  -- NUNCA confundir "Holyrics MIDI" (que contem "lyric") com a track "Lyrics"!
   if is_holyrics_midi_track(low) then return false end
   return (low == "lyrics") or (low:find("lyric") ~= nil) or (low:find("letra") ~= nil)
 end
@@ -66,7 +67,6 @@ local function apply_doxa_standard()
     local folder_depth = reaper.GetMediaTrackInfo_Value(tr, "I_FOLDERDEPTH")
 
     if is_holyrics_midi_track(low) then
-      -- Conecta automaticamente na porta loopMIDI + monitoramento seguro (nunca grava)
       if midi_out_idx >= 0 then
         reaper.SetMediaTrackInfo_Value(tr, "I_MIDIHWOUT", midi_out_idx * 32)
       end
@@ -76,10 +76,8 @@ local function apply_doxa_standard()
       reaper.SetMediaTrackInfo_Value(tr, "I_RECARM", 1)
       reaper.SetMediaTrackInfo_Value(tr, "D_PAN", 0.0)
     elseif is_lyrics_track(low) then
-      -- Track de letra nao envia audio
       reaper.SetMediaTrackInfo_Value(tr, "B_MAINSEND", 0)
     elseif folder_depth == 1 then
-      -- Pastas (ex: BATERIA, TRASTES, TECLADOS) ficam no Centro (0.0) para nao anular o R do Piano / L do Keys
       reaper.SetMediaTrackInfo_Value(tr, "D_PAN", 0.0)
     else
       if is_right_pan_track(low) then
@@ -92,7 +90,7 @@ local function apply_doxa_standard()
 end
 
 local function get_project_tabs()
-  local current_proj = reaper.EnumProjects(-1, "")
+  local current_proj, current_fn = reaper.EnumProjects(-1, "")
   local items = {}
   local idx = 0
   while true do
@@ -105,7 +103,59 @@ local function get_project_tabs()
     table.insert(items, idx .. ":" .. is_active .. ":" .. name)
     idx = idx + 1
   end
-  return table.concat(items, "|"), current_proj
+  return table.concat(items, "|"), current_proj, current_fn
+end
+
+local function read_text_file(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local content = f:read("*a")
+  f:close()
+  if not content or content == "" then return nil end
+  -- Remove UTF-8 BOM se existir
+  content = content:gsub("^\239\187\191", "")
+  return content
+end
+
+local function find_and_publish_chord_txt(projfn)
+  if not projfn or projfn == "" then
+    reaper.SetExtState("DOXA_PLAYLIST", "CHORD_TXT", "", false)
+    return
+  end
+
+  local sep = projfn:find("\\") and "\\" or "/"
+  local dir = projfn:match("^(.*)[\\/][^\\/]+$") or ""
+  local base = (projfn:match("([^\\/]+)$") or ""):gsub("%.[rR][pP][pP]$", "")
+  local parent_dir = dir:match("^(.*)[\\/][^\\/]+$") or ""
+  local clean_base = base:gsub("^VS_DOXA_", ""):gsub("^%d+[%s%-_%.]+", "")
+
+  local candidates = {
+    dir .. sep .. base .. ".txt",
+    dir .. sep .. clean_base .. ".txt",
+    dir .. sep .. "cifra.txt",
+    dir .. sep .. "Cifra.txt",
+    dir .. sep .. "Cifras" .. sep .. base .. ".txt",
+    dir .. sep .. "Cifras" .. sep .. clean_base .. ".txt"
+  }
+  if parent_dir ~= "" then
+    table.insert(candidates, parent_dir .. sep .. "Cifras" .. sep .. base .. ".txt")
+    table.insert(candidates, parent_dir .. sep .. "Cifras" .. sep .. clean_base .. ".txt")
+  end
+
+  local txt = nil
+  for _, p in ipairs(candidates) do
+    txt = read_text_file(p)
+    if txt then break end
+  end
+
+  if txt then
+    -- Limita a 32KB e codifica quebras de linha/tabs para o protocolo web do REAPER
+    if #txt > 32000 then txt = txt:sub(1, 32000) end
+    local enc = txt:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\t", "    "):gsub("\n", "\\n")
+    reaper.SetExtState("DOXA_PLAYLIST", "CHORD_TXT", enc, false)
+  else
+    reaper.SetExtState("DOXA_PLAYLIST", "CHORD_TXT", "", false)
+  end
 end
 
 local function encode_lyric_text(txt)
@@ -189,7 +239,6 @@ local function process_fade_out()
 
   if not fade_state.stopping then
     local play_state = reaper.GetPlayState()
-    -- Se o usuario parou manualmente, restaura volume na hora
     if (play_state & 1) == 0 then
       reaper.SetMediaTrackInfo_Value(master, "D_VOL", fade_state.orig_vol)
       reaper.SetExtState("DOXA_PLAYLIST", "FADEOUT_STATE", "", false)
@@ -204,12 +253,10 @@ local function process_fade_out()
       fade_state.stopping = true
       fade_state.stop_time = now
     else
-      -- Curva musical suave
       local factor = (1.0 - t) * (1.0 - t)
       reaper.SetMediaTrackInfo_Value(master, "D_VOL", fade_state.orig_vol * factor)
     end
   else
-    -- Aguarda 180ms apos o Stop e restaura o Master para o volume original
     if (now - fade_state.stop_time) >= 0.18 then
       reaper.SetMediaTrackInfo_Value(master, "D_VOL", fade_state.orig_vol)
       reaper.SetExtState("DOXA_PLAYLIST", "FADEOUT_STATE", "", false)
@@ -226,6 +273,19 @@ local function process_remote_commands()
     apply_doxa_standard()
   end
 
+  -- Loop na Regiao Atual SEM mexer no playhead (continua tocando e da loop ao chegar no fim!)
+  local loop_rgn = reaper.GetExtState("DOXA_PLAYLIST", "LOOP_RGN")
+  if loop_rgn and loop_rgn ~= "" then
+    reaper.SetExtState("DOXA_PLAYLIST", "LOOP_RGN", "", false)
+    local st_s, en_s = loop_rgn:match("([%d%.]+):([%d%.]+)")
+    local r_st = tonumber(st_s)
+    local r_en = tonumber(en_s)
+    if r_st and r_en and r_en > r_st then
+      reaper.GetSet_LoopTimeRange(true, true, r_st, r_en, false)
+      reaper.GetSetRepeat(1)
+    end
+  end
+
   -- Iniciar Fade Out de 5 segundos + Stop + Restaurar Master
   local fade_req = reaper.GetExtState("DOXA_PLAYLIST", "FADEOUT")
   if fade_req and fade_req ~= "" then
@@ -235,7 +295,6 @@ local function process_remote_commands()
     local master = reaper.GetMasterTrack(0)
     if master then
       if fade_state then
-        -- Se apertar novamente durante o fade, para imediatamente e restaura
         reaper.OnStopButton()
         reaper.SetMediaTrackInfo_Value(master, "D_VOL", fade_state.orig_vol)
         reaper.SetExtState("DOXA_PLAYLIST", "FADEOUT_STATE", "", false)
@@ -286,7 +345,7 @@ local function process_remote_commands()
 end
 
 local function loop()
-  local tabs_payload, current_proj = get_project_tabs()
+  local tabs_payload, current_proj, current_fn = get_project_tabs()
   if tabs_payload ~= last_tabs_payload then
     reaper.SetExtState("DOXA_PLAYLIST", "TABS", tabs_payload, false)
     last_tabs_payload = tabs_payload
@@ -298,6 +357,12 @@ local function loop()
       apply_doxa_standard()
       configured_projects[current_proj] = true
     end
+  end
+
+  -- Publica a cifra .txt local sempre que mudar de projeto/aba
+  if current_proj ~= last_chord_proj then
+    last_chord_proj = current_proj
+    find_and_publish_chord_txt(current_fn)
   end
 
   update_live_lyrics()
@@ -313,8 +378,10 @@ reaper.atexit(function()
   end
   reaper.DeleteExtState("DOXA_PLAYLIST", "TABS", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "LYRICS", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "CHORD_TXT", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "MIDI_TRIG", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "APPLY_STD", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "LOOP_RGN", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT_STATE", false)
 end)

@@ -13,6 +13,8 @@ var PASTA_PADS_LINK_OPCIONAL = 'https://drive.google.com/drive/folders/1j1XhrSdZ
 // ============================================================================
 var NOME_PASTA_CIFRAS = 'Cifras';
 var PASTA_CIFRAS_LINK_OPCIONAL = 'https://drive.google.com/drive/folders/1QL_9XXvZLw_R_P-IDoOO61mPkZ0NipKQ?usp=sharing';
+var NOME_PASTA_BACKUP_DOCX = 'Backup_Cifras_DOCX';
+var VERSICULO_RODAPE_PADRAO_OPCIONAL = ''; // Opcional: se o versículo padrão estiver no corpo do texto (e não no rodapé do Word), cole um trecho dele aqui.
 
 var NOME_PASTA_VS = 'VS';
 var NOME_SUBPASTA_MEDLEYS = '_Medleys';
@@ -27,6 +29,9 @@ function autorizarPermissoesDrive() {
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : '';
+  if (action === 'migrarDocxParaTxt') {
+    return migrarCifrasDocxParaTxtNoDrive();
+  }
   if (action === 'obterTextoCifra') {
     var fId = (e && e.parameter && e.parameter.fileId) ? e.parameter.fileId : '';
     var mNome = (e && e.parameter && e.parameter.musica) ? e.parameter.musica : '';
@@ -424,6 +429,7 @@ function indexarPastaRecursivo(folder, listaArquivos, mapaExato, mapaPorHino, ni
 
     var fileId = file.getId();
     var isPdf = (mime === MimeType.PDF || mime === 'application/pdf');
+    var isTxt = (mime === MimeType.PLAIN_TEXT || mime === 'text/plain' || /\.txt$/i.test(nome));
     var info = {
       id: fileId,
       name: nome,
@@ -431,6 +437,7 @@ function indexarPastaRecursivo(folder, listaArquivos, mapaExato, mapaPorHino, ni
       previewUrl: 'https://drive.google.com/file/d/' + fileId + '/preview',
       mimeType: mime,
       isPdf: isPdf,
+      isTxt: isTxt,
       normCompleto: normalizarTexto(nome),
       normSemHino: normalizarTexto(removerPrefixoHino(nome)),
       numHino: extrairNumeroHino(nome),
@@ -439,13 +446,21 @@ function indexarPastaRecursivo(folder, listaArquivos, mapaExato, mapaPorHino, ni
 
     listaArquivos.push(info);
 
-    if (info.normCompleto && (!mapaExato[info.normCompleto] || isPdf)) {
+    // Prioridade: .TXT > .PDF > DOCX/Outros
+    function deveSubstituirMapa(atual, novo) {
+      if (!atual) return true;
+      if (novo.isTxt && !atual.isTxt) return true;
+      if (novo.isPdf && !atual.isTxt && !atual.isPdf) return true;
+      return false;
+    }
+
+    if (info.normCompleto && deveSubstituirMapa(mapaExato[info.normCompleto], info)) {
       mapaExato[info.normCompleto] = info;
     }
-    if (info.normSemHino && (!mapaExato[info.normSemHino] || isPdf)) {
+    if (info.normSemHino && deveSubstituirMapa(mapaExato[info.normSemHino], info)) {
       mapaExato[info.normSemHino] = info;
     }
-    if (info.numHino && (!mapaPorHino[info.numHino] || isPdf)) {
+    if (info.numHino && deveSubstituirMapa(mapaPorHino[info.numHino], info)) {
       mapaPorHino[info.numHino] = info;
     }
   }
@@ -860,6 +875,9 @@ function processarGravacao(payload) {
   if (payload.action === 'uploadGdrumAudio') {
     return salvarAudioGdrumNoDrive(payload);
   }
+  if (payload.action === 'salvarCifraTxtDrive') {
+    return salvarCifraTxtNoDrive(payload);
+  }
   if (payload.action === 'saveSong') {
     var sheet = ss.getSheetByName('Banco de Músicas');
     var s = payload.song;
@@ -1130,7 +1148,18 @@ function extrairTextoComMarcacaoDeAcordesHtml(htmlStr) {
 function obterTextoPuroDaCifraDrive(fileId, nomeMusica) {
   try {
     var fileObj = null;
-    if (fileId) {
+    // Verifica primeiro se existe um .txt atualizado com o nome da musica na pasta Cifras
+    if (nomeMusica) {
+      try {
+        var pastaC = obterPastaDeCifras();
+        if (pastaC) {
+          var safeTxt = nomeMusica.replace(/[\\/:*?"<>|]/g, '').trim() + '.txt';
+          var itTxt = pastaC.getFilesByName(safeTxt);
+          if (itTxt.hasNext()) fileObj = itTxt.next();
+        }
+      } catch (eTxt) {}
+    }
+    if (!fileObj && fileId) {
       try { fileObj = DriveApp.getFileById(fileId); } catch (e) {}
     }
     if (!fileObj && nomeMusica) {
@@ -1861,4 +1890,345 @@ function excluirMedleyNoDrive(payload) {
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() })).setMimeType(ContentService.MimeType.JSON);
   }
+}
+
+
+// ============================================================================
+// SALVAR / ATUALIZAR CIFRA EM .TXT NA PASTA 'Cifras' DO GOOGLE DRIVE
+// ============================================================================
+function salvarCifraTxtNoDrive(payload) {
+  try {
+    var nomeMusica = String(payload.musica || '').trim();
+    var textoCifra = String(payload.texto || '');
+    if (!nomeMusica) throw new Error('Nome da música não informado.');
+    var pastaCifras = obterPastaDeCifras();
+    if (!pastaCifras) throw new Error('Pasta Cifras não localizada no Google Drive.');
+
+    var safeName = nomeMusica.replace(/[\\/:*?"<>|]/g, '').trim() || 'Cifra_DOXA';
+    var fileName = safeName + '.txt';
+    var existing = pastaCifras.getFilesByName(fileName);
+    var fileObj = null;
+    if (existing.hasNext()) {
+      fileObj = existing.next();
+      fileObj.setContent(textoCifra);
+    } else {
+      var blob = Utilities.newBlob(textoCifra, 'text/plain;charset=utf-8', fileName);
+      fileObj = pastaCifras.createFile(blob);
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok',
+      fileId: fileObj.getId(),
+      fileName: fileObj.getName(),
+      viewUrl: 'https://drive.google.com/file/d/' + fileObj.getId() + '/view'
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'error',
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+
+// ============================================================================
+// MIGRAÇÃO EM LOTE NO GOOGLE DRIVE: DOCX / GOOGLE DOCS -> .TXT LIMPO + BACKUP
+// Como rodar: no editor do Apps Script, selecione "migrarCifrasDocxParaTxtNoDrive"
+// na barra superior e clique em "Executar" (pode rodar novamente até finalizar tudo).
+// ============================================================================
+function obterOuCriarPastaBackupDocx(pastaCifras) {
+  var nomeBkp = (typeof NOME_PASTA_BACKUP_DOCX !== 'undefined' && NOME_PASTA_BACKUP_DOCX)
+    ? NOME_PASTA_BACKUP_DOCX
+    : 'Backup_Cifras_DOCX';
+  try {
+    var parents = pastaCifras.getParents();
+    if (parents.hasNext()) {
+      var pai = parents.next();
+      var existPai = pai.getFoldersByName(nomeBkp);
+      return existPai.hasNext() ? existPai.next() : pai.createFolder(nomeBkp);
+    }
+  } catch (e) {}
+  var existRoot = DriveApp.getFoldersByName(nomeBkp);
+  return existRoot.hasNext() ? existRoot.next() : DriveApp.createFolder(nomeBkp);
+}
+
+function ehAcordeValidoGs(palavra) {
+  var limpa = String(palavra || '').replace(/^[(\[]+|[)\],.;:]+$/g, '');
+  if (!limpa) return false;
+  return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?$/.test(limpa);
+}
+
+function ehLinhaDeAcordesGs(linha) {
+  var tr = String(linha || '').trim();
+  if (!tr) return false;
+  var semTags = tr.replace(/\[.*?\]|\(.*?x\)/gi, ' ').trim();
+  if (!semTags) return false;
+  var tokens = semTags.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return false;
+  var ac = 0;
+  for (var i = 0; i < tokens.length; i++) {
+    if (ehAcordeValidoGs(tokens[i])) ac++;
+  }
+  return (ac / tokens.length) >= 0.6;
+}
+
+function ehLinhaDeSecaoGs(linha) {
+  return /^\s*\[?\s*(intro|introdu[cç][aã]o|verso\s*\d*|primeira\s+parte|segunda\s+parte|terceira\s+parte|pr[eé]-?refr[aã]o|refr[aã]o(?:\s+final)?|coro|ponte(?:\s*\(.*?\))?|bridge|instrumental|solo|interl[uú]dio|final|fim)\s*:?\s*\]?\s*$/i.test(String(linha || ''));
+}
+
+function ehLinhaRodapeVersiculoGs(linha) {
+  var tr = String(linha || '').trim();
+  if (!tr) return false;
+  var norm = normalizarTexto(tr);
+  if (typeof VERSICULO_RODAPE_PADRAO_OPCIONAL !== 'undefined' && VERSICULO_RODAPE_PADRAO_OPCIONAL) {
+    var alvo = normalizarTexto(VERSICULO_RODAPE_PADRAO_OPCIONAL);
+    if (alvo && norm.indexOf(alvo) !== -1) return true;
+  }
+  // Detecta referências bíblicas no rodapé (ex: "Salmos 150:6", "2 Coríntios 12:9", "João 4:23-24")
+  if (/\b(?:g[eê]nesis|[eê]xodo|lev[ií]tico|n[uú]meros|deuteron[oô]mio|josu[eé]|ju[ií]zes|rute|samuel|reis|cr[oô]nicas|esdras|neemias|ester|j[oó]|salmos?|prov[eé]rbios|eclesiastes|cantares|isa[ií]as|jeremias|lamenta[cç][oõ]es|ezequiel|daniel|os[eé]ias|joel|am[oó]s|obadias|jonas|miqu[eé]ias|naum|habacuque|sofonias|ageu|zacarias|malaquias|mateus|marcos|lucas|jo[aã]o|atos|romanos|cor[ií]ntios|g[aá]latas|ef[eé]sios|filipenses|colossenses|tessalonicenses|tim[oó]teo|tito|filemom|hebreus|tiago|pedro|judas|apocalipse|sl|jo|mt|rm|is|fp|cl|hb|ap|ef|gl|sm|cr)\s+\d{1,3}\s*[:.,]\s*\d{1,3}/i.test(tr)) {
+    return true;
+  }
+  return false;
+}
+
+function limparCifraMigracaoDocx(textoBruto, nomeArquivoBase) {
+  var raw = String(textoBruto || '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/\t/g, '    ');
+
+  var work = raw.split('\n').map(function(l) { return l.replace(/\s+$/, ''); });
+
+  while (work.length > 0 && !work[0].trim()) work.shift();
+  while (work.length > 0 && !work[work.length - 1].trim()) work.pop();
+
+  // 1. Remove cabeçalho no topo (Nome da Música, Autor, Tom: X, BPM) até a 1ª seção ou 1ª linha de acordes
+  var firstMusicIdx = -1;
+  var nonEmptySeen = 0;
+  for (var i = 0; i < work.length; i++) {
+    if (!work[i].trim()) continue;
+    nonEmptySeen++;
+    if (ehLinhaDeSecaoGs(work[i]) || ehLinhaDeAcordesGs(work[i])) {
+      firstMusicIdx = i;
+      break;
+    }
+    if (nonEmptySeen >= 7) break;
+  }
+
+  if (firstMusicIdx > 0) {
+    work = work.slice(firstMusicIdx);
+  } else {
+    var baseNorm = normalizarTexto(nomeArquivoBase);
+    var cleanedTop = 0;
+    while (work.length > 0 && cleanedTop < 5) {
+      var cur = work[0].trim();
+      if (!cur) { work.shift(); continue; }
+      var curNorm = normalizarTexto(cur);
+      var isMeta = /^\s*(tom|tonalidade|bpm|tempo|andamento|afina[cç][aã]o|capotraste|capo|autor|cantor|artista|cifra\s*club)\s*[:\-]/i.test(cur);
+      var matchesName = baseNorm && curNorm.length >= 4 && (curNorm.indexOf(baseNorm) !== -1 || baseNorm.indexOf(curNorm) !== -1);
+      if (isMeta || matchesName) {
+        work.shift();
+        cleanedTop++;
+      } else {
+        break;
+      }
+    }
+  }
+
+  // 2. Remove rodapé padrão (versículo bíblico nas últimas linhas do corpo)
+  var removedFooterCount = 0;
+  while (work.length > 0 && removedFooterCount < 4) {
+    var last = work[work.length - 1].trim();
+    if (!last) { work.pop(); continue; }
+    if (ehLinhaRodapeVersiculoGs(last)) {
+      work.pop();
+      removedFooterCount++;
+      // Se a linha imediatamente anterior for a citação entre aspas do versículo, remove também
+      while (work.length > 0 && !work[work.length - 1].trim()) work.pop();
+      if (work.length > 0 && /^[“"']/.test(work[work.length - 1].trim()) && !ehLinhaDeAcordesGs(work[work.length - 1])) {
+        work.pop();
+        removedFooterCount++;
+      }
+    } else {
+      break;
+    }
+  }
+
+  // 3. Padroniza seções ([Intro], [Verso], [Refrão], [Ponte]...) e limpa excesso de linhas vazias
+  var out = [];
+  var blankStreak = 0;
+  var secRegex = /^\s*\[?\s*(intro|introdu[cç][aã]o|verso\s*\d*|primeira\s+parte|segunda\s+parte|terceira\s+parte|pr[eé]-?refr[aã]o|refr[aã]o(?:\s+final)?|coro|ponte(?:\s*\(.*?\))?|bridge|instrumental|solo|interl[uú]dio|final|fim)\s*:?\s*\]?\s*$/i;
+
+  for (var k = 0; k < work.length; k++) {
+    var ln = work[k];
+    if (!ln.trim()) {
+      blankStreak++;
+      if (blankStreak <= 1 && out.length > 0) out.push('');
+      continue;
+    }
+    blankStreak = 0;
+    var mSec = ln.trim().match(secRegex);
+    if (mSec) {
+      out.push('[' + mSec[1].trim() + ']');
+    } else {
+      out.push(ln.replace(/\s+$/, ''));
+    }
+  }
+
+  while (out.length > 0 && !out[out.length - 1].trim()) out.pop();
+  return out.join('\n');
+}
+
+function migrarCifrasDocxParaTxtNoDrive() {
+  var inicioMs = new Date().getTime();
+  var LIMITE_MS = 250000; // ~4min10s (margem segura contra limite de 6min do Apps Script)
+
+  var pastaCifras = obterPastaDeCifras();
+  if (!pastaCifras) {
+    Logger.log('ERRO: Pasta Cifras não encontrada.');
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Pasta Cifras não encontrada.' })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  var pastaBackupRaiz = obterOuCriarPastaBackupDocx(pastaCifras);
+  var token = ScriptApp.getOAuthToken();
+  var stats = { convertidos: 0, pulados: 0, erros: 0, interrompidoPorTempo: false, detalhesErros: [] };
+
+  function processarPastaRecursivo(pastaOrigem, pastaBackup, nivel) {
+    if (nivel > 2 || stats.interrompidoPorTempo) return;
+
+    var files = pastaOrigem.getFiles();
+    var fila = [];
+    while (files.hasNext()) {
+      var f = files.next();
+      var nome = f.getName();
+      var mime = String(f.getMimeType() || '').toLowerCase();
+      if (/^_temp_doxa_/i.test(nome) || /^~\$/.test(nome)) continue;
+      if (/\bletra(s)?\b/i.test(nome) && !/\bcifra\b/i.test(nome)) continue;
+
+      var ehDocx = /\.(docx|doc)$/i.test(nome) || mime.indexOf('wordprocessingml') !== -1 || mime.indexOf('msword') !== -1;
+      var ehGdoc = (mime === 'application/vnd.google-apps.document');
+      if (ehDocx || ehGdoc) {
+        fila.push({ file: f, nome: nome, ehGdoc: ehGdoc });
+      }
+    }
+
+    for (var i = 0; i < fila.length; i++) {
+      if ((new Date().getTime() - inicioMs) > LIMITE_MS) {
+        stats.interrompidoPorTempo = true;
+        break;
+      }
+
+      var item = fila[i];
+      var nomeBase = item.nome.replace(/\.(docx|doc)$/i, '').trim();
+      var txtFileName = nomeBase + '.txt';
+      var tempId = '';
+
+      try {
+        var targetDocId = '';
+        if (item.ehGdoc) {
+          targetDocId = item.file.getId();
+        } else if (typeof Drive !== 'undefined' && Drive.Files) {
+          var blob = item.file.getBlob();
+          if (typeof Drive.Files.create === 'function') {
+            var created = Drive.Files.create(
+              { name: '_temp_doxa_mig_' + Date.now(), mimeType: 'application/vnd.google-apps.document' },
+              blob,
+              { supportsAllDrives: true }
+            );
+            tempId = created.id;
+          } else if (typeof Drive.Files.insert === 'function') {
+            var inserted = Drive.Files.insert(
+              { title: '_temp_doxa_mig_' + Date.now(), mimeType: 'application/vnd.google-apps.document' },
+              blob,
+              { convert: true, supportsAllDrives: true }
+            );
+            tempId = inserted.id;
+          }
+          targetDocId = tempId;
+        } else {
+          throw new Error('Serviço Drive API não está ativado no Apps Script.');
+        }
+
+        if (!targetDocId) throw new Error('Falha ao converter temporariamente para Google Docs.');
+
+        var respTxt = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + targetDocId + '/export?mimeType=text/plain', {
+          headers: { Authorization: 'Bearer ' + token },
+          muteHttpExceptions: true
+        });
+        if (respTxt.getResponseCode() !== 200) {
+          throw new Error('HTTP ' + respTxt.getResponseCode() + ' ao exportar texto.');
+        }
+
+        var textoBruto = respTxt.getContentText('UTF-8');
+        var textoLimpo = limparCifraMigracaoDocx(textoBruto, nomeBase);
+
+        if (!textoLimpo || textoLimpo.length < 10) {
+          stats.pulados++;
+          Logger.log('[PULADO - vazio] ' + item.nome);
+        } else {
+          // Cria ou substitui o .txt na pasta Cifras
+          var existTxt = pastaOrigem.getFilesByName(txtFileName);
+          if (existTxt.hasNext()) {
+            existTxt.next().setContent(textoLimpo);
+          } else {
+            pastaOrigem.createFile(Utilities.newBlob(textoLimpo, 'text/plain;charset=utf-8', txtFileName));
+          }
+
+          // Move o DOCX/Doc original para a pasta de Backup (fora de Cifras)
+          item.file.moveTo(pastaBackup);
+          stats.convertidos++;
+          Logger.log('[OK] ' + item.nome + ' -> ' + txtFileName + ' (original movido para Backup)');
+        }
+      } catch (err) {
+        stats.erros++;
+        stats.detalhesErros.push(item.nome + ': ' + err.toString());
+        Logger.log('[ERRO] ' + item.nome + ': ' + err.toString());
+      } finally {
+        if (tempId) {
+          try { Drive.Files.remove(tempId); } catch (eRm) {
+            try { DriveApp.getFileById(tempId).setTrashed(true); } catch (eTr) {}
+          }
+        }
+      }
+    }
+
+    if (stats.interrompidoPorTempo) return;
+
+    var subs = pastaOrigem.getFolders();
+    while (subs.hasNext()) {
+      if ((new Date().getTime() - inicioMs) > LIMITE_MS) {
+        stats.interrompidoPorTempo = true;
+        break;
+      }
+      var sub = subs.next();
+      var subName = sub.getName();
+      if (/\bletra(s)?\b/i.test(subName)) continue;
+      var existSubBkp = pastaBackup.getFoldersByName(subName);
+      var subBkp = existSubBkp.hasNext() ? existSubBkp.next() : pastaBackup.createFolder(subName);
+      processarPastaRecursivo(sub, subBkp, nivel + 1);
+    }
+  }
+
+  processarPastaRecursivo(pastaCifras, pastaBackupRaiz, 0);
+
+  var msg = stats.interrompidoPorTempo
+    ? ('Lote parcial concluído (' + stats.convertidos + ' convertidos). Execute novamente para continuar os restantes!')
+    : ('Migração concluída! ' + stats.convertidos + ' cifras convertidas para .txt e originais salvos em "' + pastaBackupRaiz.getName() + '".');
+  Logger.log('====================================================');
+  Logger.log(msg);
+  if (stats.erros > 0) Logger.log('Erros (' + stats.erros + '): ' + stats.detalhesErros.join(' | '));
+
+  return ContentService.createTextOutput(JSON.stringify({
+    status: stats.interrompidoPorTempo ? 'partial' : 'ok',
+    message: msg,
+    backupFolderName: pastaBackupRaiz.getName(),
+    backupFolderUrl: pastaBackupRaiz.getUrl(),
+    convertidos: stats.convertidos,
+    pulados: stats.pulados,
+    erros: stats.erros,
+    detalhesErros: stats.detalhesErros
+  })).setMimeType(ContentService.MimeType.JSON);
 }

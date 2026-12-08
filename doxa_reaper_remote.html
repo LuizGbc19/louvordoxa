@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#000000" />
-  <title>DOXA — Controle Remoto REAPER v2.3</title>
+  <title>DOXA — Controle Remoto REAPER v2.4</title>
   <style>
     :root {
       --bg: #000000;
@@ -281,6 +281,56 @@
       color: var(--gold-bright); padding: 6px 8px; font-weight: 800; font-size: 11px;
     }
     .pad-ctrl-item input[type="range"] { width: 100%; accent-color: var(--gold); height: 20px; }
+
+    /* Pinned Transport Bar */
+    .card.pinned-transport {
+      position: sticky; top: 61px; z-index: 18;
+      background: rgba(10, 10, 13, 0.97); backdrop-filter: blur(12px);
+      border-color: var(--gold); box-shadow: 0 12px 28px rgba(0,0,0,0.92);
+    }
+
+    /* Collapsible Cards */
+    .card-header.collapsible-hdr { cursor: pointer; }
+    .card.collapsed .card-header { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .card.collapsed .card-body { display: none !important; }
+    .collapse-btn {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: #050507; border: 1px solid rgba(255,255,255,0.16);
+      color: var(--gold-bright); font-size: 13px; font-weight: 900;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+
+    /* Teleprompter Mode Tabs & Chord Viewer */
+    .tp-tabs { display: inline-flex; background: #050507; border: 1px solid var(--gold-border); border-radius: 10px; padding: 2px; gap: 2px; }
+    .tp-tab {
+      border: none; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 800;
+      background: transparent; color: var(--silver); cursor: pointer;
+    }
+    .tp-tab.active { background: var(--gold-bright); color: #000; }
+    .chord-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px; background: #050507; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .chord-viewer {
+      background: #050507; border: 1px solid var(--gold-border); border-radius: 14px;
+      padding: 14px 16px; max-height: 390px; overflow-y: auto; text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px; line-height: 1.45; white-space: pre-wrap; color: #f4f4f5;
+      user-select: text;
+    }
+    .ch-chord { color: #ef4444; font-weight: 900; }
+    .ch-sec {
+      display: inline-block; color: #e8c872; font-weight: 900; text-transform: uppercase;
+      background: rgba(201,164,73,0.14); border-left: 3px solid #c9a449;
+      padding: 1px 7px; margin-top: 8px; border-radius: 0 4px 4px 0;
+    }
+    .chord-fs-body {
+      flex: 1; overflow-y: auto; padding: 18px 22px; text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px; line-height: 1.5; white-space: pre-wrap; color: #ffffff;
+      max-width: 1050px; width: 100%; margin: 0 auto; user-select: text;
+    }
   </style>
 </head>
 <body>
@@ -289,20 +339,26 @@
       <div class="brand-badge">DX</div>
       <div>
         <div class="brand-title">DOXA REMOTE</div>
-        <div class="brand-sub">REAPER Live Control v2.3 • Black & Gold</div>
+        <div class="brand-sub">REAPER Live Control v2.4 • Black & Gold</div>
       </div>
     </div>
-    <div class="status-pill">
-      <span class="dot offline" id="conn-dot"></span>
-      <span id="conn-text">Conectando...</span>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button class="mini-btn" id="btn-collapse-all" onclick="toggleCollapseAllCards()" title="Minimizar ou expandir todas as seções">▾ Seções</button>
+      <div class="status-pill">
+        <span class="dot offline" id="conn-dot"></span>
+        <span id="conn-text">Conectando...</span>
+      </div>
     </div>
   </header>
 
   <main>
-    <!-- 1. TRANSPORTE PRINCIPAL & LOOP -->
-    <section class="card">
+    <!-- 1. TRANSPORTE PRINCIPAL & LOOP (FIXÁVEL NO TOPO) -->
+    <section class="card pinned-transport" id="card-transport">
       <div class="card-header">
-        <span class="card-title">Transporte Ao Vivo</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="card-title">Transporte Ao Vivo</span>
+          <button class="mini-btn" id="btn-pin-transport" onclick="togglePinTransport()" style="border-color:var(--gold-bright);color:var(--gold-bright);" title="Fixar ou soltar a barra de Play no topo">📌 Fixo</button>
+        </div>
         <div style="display:flex;align-items:center;gap:10px;">
           <span class="beat-display" id="beat-pos">Comp. 1.1</span>
           <span class="clock-display" id="time-pos">00:00</span>
@@ -319,28 +375,59 @@
       </div>
     </section>
 
-    <!-- 1B. LETRA AO VIVO (TRACK LYRICS DO REAPER) -->
-    <section class="card" id="lyrics-card">
-      <div class="card-header">
-        <span class="card-title">Letra Ao Vivo — Track Lyrics</span>
-        <button class="mini-btn" onclick="toggleLyricsFullscreen(true)">⛶ Tela Cheia</button>
+    <!-- 1B. TELEPROMPTER (LETRA AO VIVO & CIFRA .TXT) -->
+    <section class="card" id="card-teleprompter" data-collapsible="teleprompter">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('teleprompter')">
+        <span class="card-title">Teleprompter — Letra & Cifra (.TXT)</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+          <div class="tp-tabs">
+            <button class="tp-tab active" id="tp-tab-lyrics" onclick="switchTeleprompterTab('lyrics')">🎤 Letra</button>
+            <button class="tp-tab" id="tp-tab-chords" onclick="switchTeleprompterTab('chords')">🎸 Cifra (.TXT)</button>
+          </div>
+          <button class="mini-btn" onclick="toggleLyricsFullscreen(true)">⛶ Tela Cheia</button>
+          <button class="collapse-btn" id="colbtn-teleprompter" onclick="toggleCardCollapse('teleprompter')">▾</button>
+        </div>
       </div>
-      <div class="lyrics-box">
-        <div class="lyrics-cur" id="lyrics-cur-text">Aguardando letra da track "Lyrics"...</div>
-        <div class="lyrics-next" id="lyrics-next-text"></div>
+      <div class="card-body">
+        <div id="tp-panel-lyrics">
+          <div class="lyrics-box">
+            <div class="lyrics-cur" id="lyrics-cur-text">Aguardando letra da track "Lyrics"...</div>
+            <div class="lyrics-next" id="lyrics-next-text"></div>
+          </div>
+        </div>
+        <div id="tp-panel-chords" style="display:none;">
+          <div class="chord-toolbar">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button class="mini-btn" onclick="shiftRemoteChordKey(-1)" title="Baixar meio tom">Tom -</button>
+              <span class="beat-display" id="chord-shift-lbl">Original</span>
+              <button class="mini-btn" onclick="shiftRemoteChordKey(1)" title="Subir meio tom">Tom +</button>
+              <button class="mini-btn" onclick="changeRemoteChordFont(-1)">A-</button>
+              <button class="mini-btn" onclick="changeRemoteChordFont(1)">A+</button>
+              <button class="mini-btn" id="btn-chord-scroll" onclick="toggleRemoteChordAutoScroll()">⇣ Scroll: OFF</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="file" id="remote-chord-file" accept=".txt,text/plain" style="display:none;" onchange="loadRemoteChordTxtFile(this)" />
+              <button class="mini-btn" onclick="document.getElementById('remote-chord-file').click()">📂 Abrir .TXT</button>
+              <button class="mini-btn" onclick="pasteRemoteChordTxt()">📋 Colar Cifra</button>
+            </div>
+          </div>
+          <div class="chord-viewer" id="remote-chord-viewer">Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt com o nome da música na pasta do projeto/Cifras ou toque em "📂 Abrir .TXT" / "📋 Colar Cifra".</div>
+        </div>
       </div>
     </section>
 
     <!-- 2. PLAYLIST (PROJETOS ABERTOS) + AUTOMAÇÃO DE MÚSICA NO HOLYRICS -->
-    <section class="card">
-      <div class="card-header">
+    <section class="card" id="card-playlist" data-collapsible="playlist">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('playlist')">
         <span class="card-title">Playlist — Projetos Abertos (<span id="tabs-count">0</span>)</span>
-        <div style="display:flex;align-items:center;gap:6px;">
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
           <span class="midi-toast" id="midi-toast">MIDI enviado</span>
           <button class="mini-btn" onclick="toggleHolyricsCfg()">⚙ MIDI Holyrics</button>
           <button class="mini-btn" onclick="refreshAll()">↻ Atualizar</button>
+          <button class="collapse-btn" id="colbtn-playlist" onclick="toggleCardCollapse('playlist')">▾</button>
         </div>
       </div>
+      <div class="card-body">
 
       <!-- CONTROLE DIRETO DE MÚSICAS NO HOLYRICS VIA MIDI -->
       <div class="holyrics-grid">
@@ -382,13 +469,16 @@
       </div>
       <div class="playlist-list" id="playlist-tabs"></div>
       <div class="playlist-hint" id="playlist-hint"></div>
+      </div>
     </section>
 
     <!-- 3. REGIÕES / SEÇÕES DO PROJETO ATUAL -->
-    <section class="card">
-      <div class="card-header">
+    <section class="card" id="card-regions" data-collapsible="regions">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('regions')">
         <span class="card-title">Regiões & Seções (<span id="regions-count">0</span>)</span>
+        <button class="collapse-btn" id="colbtn-regions" onclick="event.stopPropagation();toggleCardCollapse('regions')">▾</button>
       </div>
+      <div class="card-body">
       <div class="region-hero">
         <div class="region-box" id="rgn-prev" onclick="jumpRelativeRegion(-1)">
           <span class="region-label">◀ Anterior</span>
@@ -405,13 +495,16 @@
       </div>
       <div class="progress-wrap"><div class="progress-fill" id="rgn-progress"></div></div>
       <div class="region-pills" id="rgn-pills"></div>
+      </div>
     </section>
 
     <!-- 4. SÓ VOZ (MUTAR TUDO) & MUTES RÁPIDOS -->
-    <section class="card">
-      <div class="card-header">
+    <section class="card" id="card-quick" data-collapsible="quick">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('quick')">
         <span class="card-title">Atalhos de Palco (Só Voz & Banda)</span>
+        <button class="collapse-btn" id="colbtn-quick" onclick="event.stopPropagation();toggleCardCollapse('quick')">▾</button>
       </div>
+      <div class="card-body">
       <div class="voice-only-bar">
         <button class="btn btn-gold" id="btn-voice-only" onclick="toggleVoiceOnlyMode()" style="flex:1;min-width:210px;">
           🎤 SÓ VOZ (MUTAR BANDA)
@@ -422,14 +515,19 @@
         </label>
       </div>
       <div class="quick-grid" id="quick-mutes"></div>
+      </div>
     </section>
 
     <!-- 4B. CONTINUOUS PADS (AMBIÊNCIA E TRANSIÇÕES EM 12 TONS) -->
-    <section class="card" id="pads-card">
-      <div class="card-header">
+    <section class="card" id="card-pads" data-collapsible="pads">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('pads')">
         <span class="card-title">Continuous Pads — Ambiência & Transição (<span id="pad-status-txt">OFF</span>)</span>
-        <button class="mini-btn" style="border-color:var(--gold-bright);color:var(--gold-bright);" onclick="stopRemotePad()">■ Fade-Out Pad</button>
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+          <button class="mini-btn" style="border-color:var(--gold-bright);color:var(--gold-bright);" onclick="stopRemotePad()">■ Fade-Out Pad</button>
+          <button class="collapse-btn" id="colbtn-pads" onclick="toggleCardCollapse('pads')">▾</button>
+        </div>
       </div>
+      <div class="card-body">
       <div class="pad-grid" id="remote-pad-grid"></div>
       <div class="pad-controls">
         <label class="pad-ctrl-item">Timbre do Pad
@@ -446,35 +544,53 @@
           <input type="range" id="remote-pad-cutoff" min="250" max="4200" step="50" value="1100" oninput="setRemotePadCutoff(this.value)" />
         </label>
       </div>
+      </div>
     </section>
 
     <!-- 5. MIXER COMPLETO (MASTER + TRACKS COM L/C/R, SOLO, MUTE E VOLUME -∞ A +12dB) -->
-    <section class="card">
-      <div class="card-header">
+    <section class="card" id="card-mixer" data-collapsible="mixer">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('mixer')">
         <span class="card-title">Mixer REAPER (-∞ a +12 dB • Toque no dB p/ 0.0 dB)</span>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
           <button class="mini-btn" style="border-color:var(--gold-bright);color:var(--gold-bright);" onclick="applyDoxaStandardNow()">⚡ Padrão R/L + MIDI</button>
           <button class="mini-btn" id="btn-toggle-tracks" onclick="toggleTracksList()">▲ Ocultar Tracks</button>
+          <button class="collapse-btn" id="colbtn-mixer" onclick="toggleCardCollapse('mixer')">▾</button>
         </div>
       </div>
+      <div class="card-body">
       <div id="master-container"></div>
       <div id="tracks-container" style="display:block;margin-top:8px;"></div>
+      </div>
     </section>
   </main>
 
   <div class="lyrics-fs-overlay" id="lyrics-fs-overlay">
-    <div class="lyrics-fs-top">
-      <span class="card-title" id="lyrics-fs-title">DOXA TELEPROMPTER • LETRA AO VIVO</span>
-      <div style="display:flex;gap:8px;">
+    <div class="lyrics-fs-top" style="flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="card-title" id="lyrics-fs-title">DOXA TELEPROMPTER</span>
+        <div class="tp-tabs">
+          <button class="tp-tab active" id="fs-tab-lyrics" onclick="switchTeleprompterTab('lyrics')">🎤 Letra</button>
+          <button class="tp-tab" id="fs-tab-chords" onclick="switchTeleprompterTab('chords')">🎸 Cifra</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <span id="fs-chord-controls" style="display:none;gap:6px;align-items:center;">
+          <button class="mini-btn" onclick="shiftRemoteChordKey(-1)">Tom -</button>
+          <button class="mini-btn" onclick="shiftRemoteChordKey(1)">Tom +</button>
+          <button class="mini-btn" id="btn-fs-chord-scroll" onclick="toggleRemoteChordAutoScroll()">⇣ Scroll</button>
+        </span>
         <button class="mini-btn" onclick="sendCmd('1007')">▶ PLAY</button>
+        <button class="mini-btn" onclick="sendCmd('1008')">❚❚</button>
         <button class="mini-btn" onclick="sendCmd('1016')">■ STOP</button>
+        <button class="mini-btn" onclick="triggerFadeOut5s()">↘ 5s</button>
         <button class="mini-btn" style="background:#c9a449;color:#000;border-color:#fff;" onclick="toggleLyricsFullscreen(false)">✕ Fechar</button>
       </div>
     </div>
-    <div class="lyrics-fs-body">
+    <div class="lyrics-fs-body" id="fs-body-lyrics">
       <div class="lyrics-fs-cur" id="lyrics-fs-cur-text">Aguardando letra...</div>
       <div class="lyrics-fs-next" id="lyrics-fs-next-text"></div>
     </div>
+    <div class="chord-fs-body" id="fs-body-chords" style="display:none;"></div>
   </div>
 
   <script>
@@ -610,15 +726,9 @@
         return;
       }
       const r = regions[curIdx];
-      const chain = [
-        'SET/POS/' + r.start.toFixed(4),
-        '40222',
-        'SET/POS/' + r.end.toFixed(4),
-        '40223',
-        'SET/POS/' + r.start.toFixed(4),
-        'SET/REPEAT/1'
-      ].join(';');
-      sendCmd(chain);
+      // Define os pontos de loop da região atual via Lua SEM voltar o cursor de reprodução!
+      sendCmd(`SET/EXTSTATE/DOXA_PLAYLIST/LOOP_RGN/${r.start.toFixed(4)}:${r.end.toFixed(4)}`, true);
+      showMidiToast(`⟳ Loop ativado: ${r.name}`);
     }
 
     function switchProjectTabRelative(dir) {
@@ -932,6 +1042,9 @@
             btnFade.className = 'btn ' + (isFading ? 'btn-active' : '');
             btnFade.textContent = isFading ? '↘ FADING (5s)...' : '↘ FADE OUT (5s)';
           }
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'CHORD_TXT') {
+          const rawC = (p[3] || '').replace(/\\n/g, '\n');
+          onReceiveLuaChordTxt(rawC);
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'LYRICS') {
           const rawLyr = (p[3] || '');
           const partsLyr = rawLyr.split('|||');
@@ -999,7 +1112,7 @@
 
     let pollTick = 0;
     function refreshAll() {
-      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE', { cache: 'no-store' })
+      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT', { cache: 'no-store' })
         .then(r => r.text())
         .then(parseReaperResponse)
         .catch(() => {
@@ -1011,7 +1124,7 @@
     function pollLoop() {
       pollTick++;
       const req = (pollTick % 5 === 1)
-        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE'
+        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT'
         : '/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE';
       fetch(req, { cache: 'no-store' })
         .then(r => r.text())
@@ -1130,7 +1243,251 @@
       padCurrentVoice = { key: keyName, gain: voiceGain, oscs };
       padActiveKey = keyName;
       if (prevVoice) fadeOutRemoteVoice(prevVoice, fadeSec);
-      renderRemotePadGrid();
+      // =========================================================================
+    // FIXAR TRANSPORTE + MINIMIZAR SEÇÕES + TELEPROMPTER DE CIFRAS (.TXT)
+    // =========================================================================
+    let transportPinned = true;
+    let collapsedCards = {};
+    let activeTpTab = 'lyrics';
+    let remoteChordRawTxt = '';
+    let remoteChordLuaTxt = '';
+    let remoteChordShift = 0;
+    let remoteChordFontSize = 14;
+    let remoteChordScrollTimer = null;
+    let lastActiveSongKey = '';
+
+    const R_NOTES_SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const R_NOTES_FLAT  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+    const R_ENHARMONIC  = { 'B#':'C', 'E#':'F', 'Cb':'B', 'Fb':'E' };
+
+    function loadLayoutPrefs() {
+      try {
+        const p = localStorage.getItem('doxa_remote_pin_transport');
+        if (p !== null) transportPinned = (p === '1');
+        const c = localStorage.getItem('doxa_remote_collapsed_cards');
+        if (c) collapsedCards = JSON.parse(c) || {};
+      } catch (e) {}
+      applyPinTransportUi();
+      Object.keys(collapsedCards).forEach(k => applyCardCollapseUi(k));
+    }
+
+    function togglePinTransport() {
+      transportPinned = !transportPinned;
+      try { localStorage.setItem('doxa_remote_pin_transport', transportPinned ? '1' : '0'); } catch (e) {}
+      applyPinTransportUi();
+    }
+
+    function applyPinTransportUi() {
+      const card = document.getElementById('card-transport');
+      const btn = document.getElementById('btn-pin-transport');
+      if (card) card.classList.toggle('pinned-transport', transportPinned);
+      if (btn) {
+        btn.textContent = transportPinned ? '📌 Fixo' : '📌 Solto';
+        btn.style.borderColor = transportPinned ? 'var(--gold-bright)' : 'rgba(255,255,255,0.18)';
+        btn.style.color = transportPinned ? 'var(--gold-bright)' : 'var(--silver)';
+      }
+    }
+
+    function toggleCardCollapse(key) {
+      collapsedCards[key] = !collapsedCards[key];
+      try { localStorage.setItem('doxa_remote_collapsed_cards', JSON.stringify(collapsedCards)); } catch (e) {}
+      applyCardCollapseUi(key);
+    }
+
+    function applyCardCollapseUi(key) {
+      const card = document.getElementById('card-' + key);
+      const btn = document.getElementById('colbtn-' + key);
+      const isCol = !!collapsedCards[key];
+      if (card) card.classList.toggle('collapsed', isCol);
+      if (btn) btn.textContent = isCol ? '▸' : '▾';
+    }
+
+    function toggleCollapseAllCards() {
+      const keys = ['teleprompter', 'playlist', 'regions', 'quick', 'pads', 'mixer'];
+      const anyOpen = keys.some(k => !collapsedCards[k]);
+      keys.forEach(k => {
+        collapsedCards[k] = anyOpen;
+        applyCardCollapseUi(k);
+      });
+      try { localStorage.setItem('doxa_remote_collapsed_cards', JSON.stringify(collapsedCards)); } catch (e) {}
+      const b = document.getElementById('btn-collapse-all');
+      if (b) b.textContent = anyOpen ? '▸ Expandir' : '▾ Seções';
+    }
+
+    function switchTeleprompterTab(tab) {
+      activeTpTab = tab;
+      const isChords = (tab === 'chords');
+      document.getElementById('tp-tab-lyrics')?.classList.toggle('active', !isChords);
+      document.getElementById('tp-tab-chords')?.classList.toggle('active', isChords);
+      document.getElementById('fs-tab-lyrics')?.classList.toggle('active', !isChords);
+      document.getElementById('fs-tab-chords')?.classList.toggle('active', isChords);
+
+      const pLyr = document.getElementById('tp-panel-lyrics');
+      const pChd = document.getElementById('tp-panel-chords');
+      if (pLyr) pLyr.style.display = isChords ? 'none' : 'block';
+      if (pChd) pChd.style.display = isChords ? 'block' : 'none';
+
+      const fsLyr = document.getElementById('fs-body-lyrics');
+      const fsChd = document.getElementById('fs-body-chords');
+      const fsCtrls = document.getElementById('fs-chord-controls');
+      if (fsLyr) fsLyr.style.display = isChords ? 'none' : 'flex';
+      if (fsChd) fsChd.style.display = isChords ? 'block' : 'none';
+      if (fsCtrls) fsCtrls.style.display = isChords ? 'inline-flex' : 'none';
+
+      if (isChords) renderRemoteChordViewer();
+    }
+
+    function getCurrentActiveSongStorageKey() {
+      const active = projectTabs.find(t => t.active);
+      const name = active ? active.name : 'default';
+      return 'doxa_remote_chord_' + name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function onReceiveLuaChordTxt(txt) {
+      const curKey = getCurrentActiveSongStorageKey();
+      const songChanged = (curKey !== lastActiveSongKey);
+      if (songChanged) {
+        lastActiveSongKey = curKey;
+        remoteChordShift = 0;
+        let savedLocal = '';
+        try { savedLocal = localStorage.getItem(curKey) || ''; } catch (e) {}
+        remoteChordLuaTxt = txt || '';
+        remoteChordRawTxt = savedLocal || remoteChordLuaTxt;
+        renderRemoteChordViewer();
+      } else if (txt && txt !== remoteChordLuaTxt) {
+        remoteChordLuaTxt = txt;
+        let savedLocal = '';
+        try { savedLocal = localStorage.getItem(curKey) || ''; } catch (e) {}
+        if (!savedLocal) {
+          remoteChordRawTxt = txt;
+          renderRemoteChordViewer();
+        }
+      }
+    }
+
+    function loadRemoteChordTxtFile(input) {
+      if (!input.files || !input.files[0]) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = String(e.target.result || '').trim();
+        if (!content) return;
+        remoteChordRawTxt = content;
+        remoteChordShift = 0;
+        try { localStorage.setItem(getCurrentActiveSongStorageKey(), content); } catch (err) {}
+        switchTeleprompterTab('chords');
+        renderRemoteChordViewer();
+        showMidiToast('🎸 Cifra .TXT carregada!');
+      };
+      reader.readAsText(input.files[0], 'UTF-8');
+      input.value = '';
+    }
+
+    function pasteRemoteChordTxt() {
+      const txt = prompt('Cole a cifra em texto (.TXT) para esta música:', remoteChordRawTxt || '');
+      if (txt === null) return;
+      remoteChordRawTxt = txt.trim();
+      remoteChordShift = 0;
+      try { localStorage.setItem(getCurrentActiveSongStorageKey(), remoteChordRawTxt); } catch (e) {}
+      switchTeleprompterTab('chords');
+      renderRemoteChordViewer();
+    }
+
+    function rIsChordToken(w) {
+      const c = String(w || '').replace(/^[(\[]+|[)\],.;:]+$/g, '');
+      return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?$/.test(c);
+    }
+
+    function rIsChordLine(line) {
+      const tr = line.trim();
+      if (!tr) return false;
+      const clean = tr.replace(/\[.*?\]|\(.*?x\)/gi, ' ').trim();
+      if (!clean) return false;
+      const toks = clean.split(/\s+/).filter(Boolean);
+      if (!toks.length) return false;
+      return (toks.filter(rIsChordToken).length / toks.length) >= 0.6;
+    }
+
+    function rTransposeNote(note, semi) {
+      const cl = R_ENHARMONIC[note] || note;
+      let idx = R_NOTES_SHARP.indexOf(cl);
+      if (idx === -1) idx = R_NOTES_FLAT.indexOf(cl);
+      if (idx === -1) return note;
+      const ni = (idx + (semi % 12) + 12) % 12;
+      return (note.includes('b') || [1,3,8,10].includes(ni)) ? R_NOTES_FLAT[ni] : R_NOTES_SHARP[ni];
+    }
+
+    function rTransposeChord(tok, semi) {
+      if (!semi) return tok;
+      return String(tok).replace(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/, (_, root, suf, bass) => {
+        return rTransposeNote(root, semi) + (suf || '') + (bass ? '/' + rTransposeNote(bass.slice(1), semi) : '');
+      });
+    }
+
+    function formatRemoteChordHtml(raw, semi) {
+      if (!raw) return 'Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt na pasta do projeto/Cifras ou use "📂 Abrir .TXT" / "📋 Colar Cifra".';
+      return raw.replace(/
+/g, '
+').split('
+').map(line => {
+        const esc = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        if (/^\s*(\[.*?\]|(?:intro|introducao|introdução|verso\s*\d*|primeira\s+parte|segunda\s+parte|pré-refrão|pre-refrao|refrão|refrao|ponte|instrumental|solo|final)\s*:?)\s*$/i.test(esc)) {
+          const cleanSec = esc.replace(/[\[\]]/g, '').trim();
+          return `<span class="ch-sec">${cleanSec}</span>`;
+        }
+        if (rIsChordLine(line)) {
+          return esc.replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],/|-])/g, m => {
+            if (!rIsChordToken(m)) return m;
+            return `<span class="ch-chord">${rTransposeChord(m, semi)}</span>`;
+          });
+        }
+        return esc;
+      }).join('
+');
+    }
+
+    function renderRemoteChordViewer() {
+      const lbl = document.getElementById('chord-shift-lbl');
+      if (lbl) lbl.textContent = remoteChordShift === 0 ? 'Original' : ((remoteChordShift > 0 ? '+' : '') + remoteChordShift + ' st');
+      const html = formatRemoteChordHtml(remoteChordRawTxt, remoteChordShift);
+      const box = document.getElementById('remote-chord-viewer');
+      const fsBox = document.getElementById('fs-body-chords');
+      if (box) { box.style.fontSize = remoteChordFontSize + 'px'; box.innerHTML = html; }
+      if (fsBox) { fsBox.style.fontSize = (remoteChordFontSize + 4) + 'px'; fsBox.innerHTML = html; }
+    }
+
+    function shiftRemoteChordKey(delta) {
+      remoteChordShift += delta;
+      renderRemoteChordViewer();
+    }
+
+    function changeRemoteChordFont(delta) {
+      remoteChordFontSize = Math.max(10, Math.min(28, remoteChordFontSize + delta));
+      renderRemoteChordViewer();
+    }
+
+    function toggleRemoteChordAutoScroll() {
+      const b1 = document.getElementById('btn-chord-scroll');
+      const b2 = document.getElementById('btn-fs-chord-scroll');
+      if (remoteChordScrollTimer) {
+        clearInterval(remoteChordScrollTimer);
+        remoteChordScrollTimer = null;
+        if (b1) b1.textContent = '⇣ Scroll: OFF';
+        if (b2) b2.textContent = '⇣ Scroll';
+      } else {
+        remoteChordScrollTimer = setInterval(() => {
+          const ov = document.getElementById('lyrics-fs-overlay');
+          const target = (ov && ov.classList.contains('open'))
+            ? document.getElementById('fs-body-chords')
+            : document.getElementById('remote-chord-viewer');
+          if (target) target.scrollBy({ top: 1, behavior: 'auto' });
+        }, 55);
+        if (b1) b1.textContent = '⇣ Scroll: ON';
+        if (b2) b2.textContent = '⇣ Scroll: ON';
+      }
+    }
+
+    loadLayoutPrefs();
+    renderRemotePadGrid();
     }
 
     function stopRemotePad() {
