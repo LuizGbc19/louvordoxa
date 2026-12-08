@@ -1,14 +1,25 @@
-const CACHE_NAME = "doxa-pwa-v5.8.1";
+const CACHE_NAME = "doxa-pwa-v6.0.0";
 const ASSETS = [
   "./",
   "./index.html",
   "./Logo.png",
-  "./manifest.json"
+  "./manifest.json",
+  "./css/theme.css",
+  "./js/core.js",
+  "./js/pdf-doxa.js",
+  "./js/palco.js",
+  "./js/ensaio.js",
+  "./js/celula.js"
 ];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
-  self.skipWaiting();
+});
+
+self.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (e) => {

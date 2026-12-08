@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.2)
+-- DOXA_Playlist_Sync.lua (v3.3)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -384,6 +384,7 @@ reaper.atexit(function()
   reaper.DeleteExtState("DOXA_PLAYLIST", "LOOP_RGN", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT_STATE", false)
+  reaper.DeleteExtState("DOXA_STAGE_SYNC", "STATE", false)
 end)
 
 loop()
