@@ -296,18 +296,56 @@ async function renderEnsaioView() {
     genTa.oninput = () => updateEnsaioGeneralNote(rep.id, genTa.value);
   }
 
-  // 1. Checklist de Prontidão + Anotação por Música
+  // 1. Checklist de Prontidão + Anotação por Música (lê também arquivos reais da pasta VS no Drive!)
   const items = rep.itens || [];
+  if (vsFolders.length === 0 && navigator.onLine && scriptUrl) {
+    try { await loadVsFolders(false); } catch (e) {}
+  }
+
+  // Carrega (do cache ou do Drive em paralelo) a lista de faixas de cada pasta VS do culto para detectar .mid e Guia reais
+  const vsFolderTracksMap = {};
+  await Promise.all(items.map(async (it) => {
+    const info = getResolvedSongDetails(it);
+    const fRef = findBestFolderMatch(info.musica, info.autor, vsFolders);
+    if (!fRef) return;
+    let fData = await dbGet("catalog", "vsFolder_" + fRef);
+    if ((!fData || !Array.isArray(fData.faixas)) && navigator.onLine && scriptUrl) {
+      try {
+        const resF = await fetch(`${scriptUrl}?action=listarFaixasVs&folderRef=${encodeURIComponent(fRef)}`);
+        const dF = await resF.json();
+        if (dF && dF.status === "ok") {
+          fData = dF;
+          await dbPut("catalog", "vsFolder_" + fRef, dF);
+        }
+      } catch (eFetchVs) {}
+    }
+    if (fData) vsFolderTracksMap[fRef] = fData;
+  }));
+
   let totalChecks = items.length * 4;
   let passedChecks = 0;
 
   const checklistHtml = items.map((it, idx) => {
     const info = getResolvedSongDetails(it);
     const sKey = normalizeSongKey(info.musica);
+    const fRef = findBestFolderMatch(info.musica, info.autor, vsFolders);
+    const fData = fRef ? vsFolderTracksMap[fRef] : null;
+    const allFolderFiles = fData ? [...(fData.faixas || []), ...(fData.outrosArquivos || [])] : [];
+
+    const hasMidiInDrive = allFolderFiles.some(fx => {
+      const fn = String(fx.nomeArquivo || fx.nomeFaixa || "");
+      return fx.isMidi || fx.categoria === "Automação MIDI" || /\.(mid|midi)$/i.test(fn) || /(holyrics|midi)/i.test(fn);
+    });
+    const hasGuideInDrive = allFolderFiles.some(fx => {
+      const fn = String(fx.nomeArquivo || fx.nomeFaixa || "");
+      const slot = (typeof classifyTrackSlotForReaper === "function") ? classifyTrackSlotForReaper(fn, "") : "";
+      return fx.categoria === "Guia" || slot === "GUIA" || /(guia|guide|cue|cues|regencia)/i.test(fn);
+    });
+
     const hasTxt = offlineSavedChordKeys.has("chordText_v2_" + sKey) || info.hasFile;
-    const hasVs = !!findBestFolderMatch(info.musica, info.autor, vsFolders);
-    const hasMidi = !!savedMidis[sKey];
-    const hasGuide = !!savedGuides[sKey];
+    const hasVs = !!fRef;
+    const hasMidi = !!savedMidis[sKey] || hasMidiInDrive;
+    const hasGuide = !!savedGuides[sKey] || hasGuideInDrive;
 
     if (hasTxt) passedChecks++;
     if (hasVs) passedChecks++;
@@ -441,7 +479,7 @@ const _prevSwitchTabBeforeEnsaio = switchTab;
 switchTab = function(tab) {
   ensureEnsaioDomAndNav();
   if (tab === "ensaio") {
-    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio"].forEach(t => {
+    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio", "remote"].forEach(t => {
       document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== "ensaio");
     });
     const pill = document.getElementById("active-tab-pill");
@@ -554,4 +592,284 @@ loadFormResponsesFromScript = async function() {
 loadEnsaioAndTeamData().then(() => {
   ensureEnsaioDomAndNav();
   if (repertorios && repertorios.length > 0) renderRelatorios();
+});
+
+
+// ============================================================================
+// DOXA v6.1.0 — SINCRONIZAÇÃO NA NUVEM (PLANILHA MATRIZ) + INDISPONIBILIDADES
+// Abas auto-criadas pelo Código.gs: 'Ensaios', 'Integrantes', 'Indisponibilidades'
+// ============================================================================
+let teamUnavailabilityList = []; // [{ id, nome, data, motivo, criadoEm }]
+let ensaioCloudSaveTimers = {};
+
+async function loadUnavailabilityLocal() {
+  try {
+    const u = await dbGet("catalog", "doxaTeamUnavailability_v1");
+    if (Array.isArray(u)) teamUnavailabilityList = u;
+  } catch (e) {}
+}
+
+async function saveUnavailabilityLocal() {
+  try { await dbPut("catalog", "doxaTeamUnavailability_v1", teamUnavailabilityList); } catch (e) {}
+}
+
+async function postCloudEnsaioPayload(payload) {
+  if (!scriptUrl || !navigator.onLine) return;
+  try {
+    await fetch(scriptUrl, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {}
+}
+
+function scheduleCloudSaveEnsaioForRep(rep) {
+  if (!rep) return;
+  const chave = getEnsaioKey(rep);
+  if (ensaioCloudSaveTimers[chave]) clearTimeout(ensaioCloudSaveTimers[chave]);
+  const stEl = document.getElementById("ensaio-cloud-sync-lbl");
+  if (stEl) stEl.textContent = "Salvando na planilha...";
+
+  ensaioCloudSaveTimers[chave] = setTimeout(async () => {
+    const data = getEnsaioDataForRep(rep);
+    const rst = getRosterForRep(rep);
+    await postCloudEnsaioPayload({
+      action: "salvarEnsaioPlanilha",
+      chave,
+      dia: rep.dia || "",
+      culto: rep.culto || "",
+      tema: rep.tema || "",
+      vocais: rst.vocais || "",
+      banda: rst.banda || "",
+      generalNotes: data.generalNotes || "",
+      songNotes: data.songNotes || {}
+    });
+    if (stEl) stEl.textContent = "✓ Sincronizado na Planilha";
+  }, 1100);
+}
+
+async function forceSaveCurrentEnsaioToCloud() {
+  const rep = repertorios.find(r => Number(r.id) === Number(selectedEnsaioRepId)) || findNextUpcomingRepertorio();
+  if (!rep) return;
+  const stEl = document.getElementById("ensaio-cloud-sync-lbl");
+  if (stEl) stEl.textContent = "Enviando para Planilha...";
+  const data = getEnsaioDataForRep(rep);
+  const rst = getRosterForRep(rep);
+  await postCloudEnsaioPayload({
+    action: "salvarEnsaioPlanilha",
+    chave: getEnsaioKey(rep),
+    dia: rep.dia || "",
+    culto: rep.culto || "",
+    tema: rep.tema || "",
+    vocais: rst.vocais || "",
+    banda: rst.banda || "",
+    generalNotes: data.generalNotes || "",
+    songNotes: data.songNotes || {}
+  });
+  if (stEl) stEl.textContent = "✓ Salvo na aba 'Ensaios'";
+}
+
+async function syncEnsaioEquipeFromCloud(silent = true) {
+  if (!scriptUrl || !navigator.onLine) return;
+  const stEl = document.getElementById("ensaio-cloud-sync-lbl");
+  if (stEl && !silent) stEl.textContent = "Sincronizando...";
+  try {
+    const res = await fetch(`${scriptUrl}?action=obterDadosEnsaioEquipe&t=${Date.now()}`);
+    const data = await res.json();
+    if (!data || data.status !== "ok") return;
+
+    if (data.ensaios && typeof data.ensaios === "object") {
+      Object.entries(data.ensaios).forEach(([chave, obj]) => {
+        ensaioNotesStore[chave] = {
+          generalNotes: obj.generalNotes || "",
+          songNotes: obj.songNotes || {},
+          updatedAt: obj.updatedAt || Date.now()
+        };
+        if (obj.vocais || obj.banda) {
+          const rk = chave.replace(/^ENSAIO_/, "");
+          const curRst = rosterDirectory[rk] || { vocais: "", banda: "", ministrosPorMusica: {} };
+          if (obj.vocais) curRst.vocais = obj.vocais;
+          if (obj.banda) curRst.banda = obj.banda;
+          rosterDirectory[rk] = curRst;
+        }
+      });
+      await saveEnsaioDataStore();
+      await saveRosterDirectory();
+    }
+
+    if (Array.isArray(data.integrantes) && data.integrantes.length > 0) {
+      teamMembersList = data.integrantes;
+      teamMembersList.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+      await saveTeamMembersStore();
+    }
+
+    if (Array.isArray(data.indisponibilidades)) {
+      teamUnavailabilityList = data.indisponibilidades;
+      await saveUnavailabilityLocal();
+    }
+
+    if (stEl) stEl.textContent = "✓ Nuvem atualizada";
+    const viewEns = document.getElementById("view-ensaio");
+    if (viewEns && !viewEns.classList.contains("hidden")) renderEnsaioView();
+  } catch (e) {}
+}
+
+// Hooks para salvar automaticamente na Planilha Matriz quando editar anotações, escala ou integrantes
+const _prevUpdateGenNoteV61 = updateEnsaioGeneralNote;
+updateEnsaioGeneralNote = function(repId, textVal) {
+  _prevUpdateGenNoteV61(repId, textVal);
+  const rep = repertorios.find(r => Number(r.id) === Number(repId));
+  if (rep) scheduleCloudSaveEnsaioForRep(rep);
+};
+
+const _prevUpdateSongNoteV61 = updateEnsaioSongNote;
+updateEnsaioSongNote = function(repId, songIdx, textVal) {
+  _prevUpdateSongNoteV61(repId, songIdx, textVal);
+  const rep = repertorios.find(r => Number(r.id) === Number(repId));
+  if (rep) scheduleCloudSaveEnsaioForRep(rep);
+};
+
+const _prevToggleMemberRosterV61 = toggleMemberInRepRoster;
+toggleMemberInRepRoster = function(repId, memberName, targetGroup) {
+  _prevToggleMemberRosterV61(repId, memberName, targetGroup);
+  const rep = repertorios.find(r => Number(r.id) === Number(repId));
+  if (rep) scheduleCloudSaveEnsaioForRep(rep);
+};
+
+const _prevAddMemberV61 = addOrUpdateTeamMember;
+addOrUpdateTeamMember = function(e) {
+  const nome = (document.getElementById("member-nome")?.value || "").trim();
+  _prevAddMemberV61(e);
+  if (nome) {
+    const saved = teamMembersList.find(m => m.nome.toLowerCase() === nome.toLowerCase());
+    if (saved) postCloudEnsaioPayload({ action: "salvarIntegrantePlanilha", member: saved });
+  }
+};
+
+const _prevDeleteMemberV61 = deleteTeamMember;
+deleteTeamMember = function(id) {
+  const mem = teamMembersList.find(m => Number(m.id) === Number(id));
+  _prevDeleteMemberV61(id);
+  if (mem) postCloudEnsaioPayload({ action: "excluirIntegrantePlanilha", id: mem.id, nome: mem.nome });
+};
+
+// ----------------------------------------------------------------------------
+// INDISPONIBILIDADES DA EQUIPE (FOLGAS / BLOQUEIOS POR DATA)
+// ----------------------------------------------------------------------------
+function normalizeDateForCompare(dStr) {
+  const d = parseRepDate(dStr);
+  return d ? formatDatePtBr(d) : String(dStr || "").trim();
+}
+
+function getMemberUnavailabilityForDate(memberName, repDateStr) {
+  if (!memberName || !repDateStr) return null;
+  const targetDate = normalizeDateForCompare(repDateStr);
+  return teamUnavailabilityList.find(u =>
+    u.nome.toLowerCase() === memberName.toLowerCase() &&
+    normalizeDateForCompare(u.data) === targetDate
+  ) || null;
+}
+
+function addTeamUnavailability(e) {
+  if (e) e.preventDefault();
+  const nome = (document.getElementById("unavail-nome")?.value || "").trim();
+  const dataStr = (document.getElementById("unavail-data")?.value || "").trim();
+  const motivo = (document.getElementById("unavail-motivo")?.value || "").trim();
+  if (!nome || !dataStr) return;
+
+  const item = { id: Date.now(), nome, data: normalizeDateForCompare(dataStr), motivo, criadoEm: new Date().toISOString() };
+  teamUnavailabilityList.unshift(item);
+  saveUnavailabilityLocal();
+  postCloudEnsaioPayload({ action: "salvarIndisponibilidadePlanilha", item });
+  document.getElementById("unavail-motivo").value = "";
+  renderEnsaioTeamRosterPanel();
+}
+
+function removeTeamUnavailability(id) {
+  teamUnavailabilityList = teamUnavailabilityList.filter(u => Number(u.id) !== Number(id));
+  saveUnavailabilityLocal();
+  postCloudEnsaioPayload({ action: "excluirIndisponibilidadePlanilha", id });
+  renderEnsaioTeamRosterPanel();
+}
+
+const _prevRenderEnsaioTeamPanelV61 = renderEnsaioTeamRosterPanel;
+renderEnsaioTeamRosterPanel = function() {
+  _prevRenderEnsaioTeamPanelV61();
+  const box = document.getElementById("ensaio-team-panel");
+  if (!box) return;
+  const rep = repertorios.find(r => Number(r.id) === Number(selectedEnsaioRepId)) || findNextUpcomingRepertorio();
+  const repDate = rep ? normalizeDateForCompare(rep.dia) : "";
+
+  // Marca alerta de indisponibilidade diretamente nos chips dos integrantes
+  box.querySelectorAll("button.doxa-chip").forEach(btn => {
+    const nameSpan = btn.querySelector("span:first-child");
+    const memName = nameSpan ? nameSpan.textContent.trim() : "";
+    const conflict = getMemberUnavailabilityForDate(memName, repDate);
+    if (conflict) {
+      btn.title = `⚠️ Indisponível em ${repDate}${conflict.motivo ? ": " + conflict.motivo : ""}`;
+      btn.style.borderColor = "#ef4444";
+      if (!btn.querySelector(".unavail-tag")) {
+        const tag = document.createElement("span");
+        tag.className = "unavail-tag text-[9px] font-black text-rose-400";
+        tag.textContent = "⚠️ Indisp.";
+        btn.appendChild(tag);
+      }
+    }
+  });
+
+  // Adiciona o bloco de Indisponibilidades logo abaixo do cadastro de integrantes
+  const memberOpts = teamMembersList.map(m => `<option value="${m.nome.replace(/"/g, '&quot;')}">${m.nome}</option>`).join("");
+  const activeForDate = teamUnavailabilityList.filter(u => !repDate || normalizeDateForCompare(u.data) === repDate);
+  const recentList = teamUnavailabilityList.slice(0, 8);
+
+  const unavailBlock = document.createElement("div");
+  unavailBlock.className = "pt-3 mt-3 border-t border-slate-800 space-y-2";
+  unavailBlock.innerHTML = `
+    <div class="flex items-center justify-between">
+      <span class="text-[11px] font-extrabold uppercase text-amber-300"><i class="fa-solid fa-calendar-xmark mr-1"></i>Indisponibilidades / Folgas (${activeForDate.length} nesta data)</span>
+    </div>
+    <form onsubmit="addTeamUnavailability(event)" class="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+      <input type="text" list="doxa-members-datalist" id="unavail-nome" required placeholder="Integrante..." class="sm:col-span-4 px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white" />
+      <datalist id="doxa-members-datalist">${memberOpts}</datalist>
+      <input type="text" id="unavail-data" required value="${repDate}" placeholder="DD/MM/AAAA" class="sm:col-span-3 px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white" />
+      <input type="text" id="unavail-motivo" placeholder="Motivo (opcional)" class="sm:col-span-3 px-2.5 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white" />
+      <button type="submit" class="sm:col-span-2 py-1.5 px-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold">+ Registrar</button>
+    </form>
+    <div class="space-y-1 max-h-32 overflow-y-auto custom-scroll">
+      ${recentList.length ? recentList.map(u => `
+        <div class="flex items-center justify-between bg-black border border-slate-800 px-2.5 py-1.5 rounded-lg text-[11px]">
+          <span class="text-slate-200 truncate"><strong class="text-amber-300">${u.data}</strong> — ${u.nome}${u.motivo ? ` <span class="text-slate-400">(${u.motivo})</span>` : ""}</span>
+          <button type="button" onclick="removeTeamUnavailability(${u.id})" class="text-slate-500 hover:text-rose-400 px-1">×</button>
+        </div>`).join("") : `<p class="text-[11px] text-slate-500">Nenhuma indisponibilidade registrada.</p>`}
+    </div>`;
+  box.appendChild(unavailBlock);
+};
+
+// Injeta indicador e botões de sincronização na nuvem no topo da aba Ensaio
+const _prevRenderEnsaioViewV61 = renderEnsaioView;
+renderEnsaioView = async function() {
+  await _prevRenderEnsaioViewV61();
+  const topActions = document.querySelector("#view-ensaio > div:first-child > div:last-child");
+  if (topActions && !document.getElementById("btn-ensaio-cloud-save")) {
+    const lbl = document.createElement("span");
+    lbl.id = "ensaio-cloud-sync-lbl";
+    lbl.className = "text-[10px] font-bold text-amber-300 px-2";
+    lbl.textContent = "Planilha conectada";
+    topActions.prepend(lbl);
+
+    const bSync = document.createElement("button");
+    bSync.type = "button";
+    bSync.id = "btn-ensaio-cloud-save";
+    bSync.onclick = () => forceSaveCurrentEnsaioToCloud();
+    bSync.className = "px-3 py-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5";
+    bSync.innerHTML = `<i class="fa-solid fa-cloud-arrow-up"></i><span>Salvar na Planilha</span>`;
+    topActions.prepend(bSync);
+  }
+};
+
+// Puxa automaticamente da nuvem ao abrir o app
+loadUnavailabilityLocal().then(() => {
+  setTimeout(() => syncEnsaioEquipeFromCloud(true), 1500);
 });

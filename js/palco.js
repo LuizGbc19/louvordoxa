@@ -499,3 +499,138 @@ generateReaperRppFile = async function(downloadFromCloudToDisk = false) {
 };
 
 injectStageProExtraControls();
+
+
+// ============================================================================
+// 6. TROCA AUTOMÁTICA DE TIMBRES VIA CABO USB-MIDI (BANK SELECT + PROGRAM CHANGE)
+// ============================================================================
+function getSongMidiPatch(musica) {
+  if (!musica) return null;
+  try {
+    const raw = localStorage.getItem("doxa_midi_patch_" + normalizeSongKey(musica));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
+function saveSongMidiPatch(musica, patchObj) {
+  if (!musica) return;
+  try {
+    const k = "doxa_midi_patch_" + normalizeSongKey(musica);
+    if (!patchObj || patchObj.pc === "" || patchObj.pc === null || patchObj.pc === undefined) {
+      localStorage.removeItem(k);
+    } else {
+      localStorage.setItem(k, JSON.stringify({
+        ch: Math.max(1, Math.min(16, Number(patchObj.ch) || 1)),
+        msb: (patchObj.msb === "" || patchObj.msb === null || patchObj.msb === undefined) ? null : Math.max(0, Math.min(127, Number(patchObj.msb))),
+        lsb: (patchObj.lsb === "" || patchObj.lsb === null || patchObj.lsb === undefined) ? null : Math.max(0, Math.min(127, Number(patchObj.lsb))),
+        pc: Math.max(0, Math.min(127, Number(patchObj.pc)))
+      }));
+    }
+  } catch (e) {}
+}
+
+async function sendMidiProgramChangeForSong(musica, silent = false) {
+  const patch = getSongMidiPatch(musica);
+  if (!patch || patch.pc === undefined || patch.pc === null) {
+    if (!silent) alert("Configure o número do Program Change (PC) desta música antes de enviar.");
+    return false;
+  }
+  if (!doxaMidiAccess && navigator.requestMIDIAccess) {
+    try { doxaMidiAccess = await navigator.requestMIDIAccess(); } catch (e) {}
+  }
+  if (!doxaMidiAccess) {
+    if (!silent) alert("Conecte seu teclado/pedaleira por cabo USB (Chrome/Edge) para enviar Program Change.");
+    return false;
+  }
+  const chIdx = Math.max(0, Math.min(15, (Number(patch.ch) || 1) - 1));
+  let sentCount = 0;
+  for (const output of doxaMidiAccess.outputs.values()) {
+    try {
+      if (patch.msb !== null && patch.msb !== undefined) output.send([0xB0 + chIdx, 0, patch.msb]);
+      if (patch.lsb !== null && patch.lsb !== undefined) output.send([0xB0 + chIdx, 32, patch.lsb]);
+      output.send([0xC0 + chIdx, patch.pc]);
+      sentCount++;
+    } catch (e) {}
+  }
+  if (!silent && sentCount === 0) {
+    alert("Nenhuma saída MIDI USB detectada. Verifique o cabo USB conectado ao aparelho.");
+  }
+  return sentCount > 0;
+}
+
+function openSongMidiPatchPrompt(musica) {
+  const cur = getSongMidiPatch(musica) || { ch: 1, msb: "", lsb: "", pc: "" };
+  const input = prompt(
+    `Patch MIDI USB para "${musica}"\nFormato: Canal,BankMSB,BankLSB,PC (ex: 1,87,64,12 ou apenas 1,,,12 para só PC).\nDeixe vazio para limpar:`,
+    `${cur.ch || 1},${cur.msb ?? ""},${cur.lsb ?? ""},${cur.pc ?? ""}`
+  );
+  if (input === null) return;
+  const trimmed = input.trim();
+  if (!trimmed) {
+    saveSongMidiPatch(musica, null);
+    renderPalco();
+    return;
+  }
+  const parts = trimmed.split(",").map(s => s.trim());
+  const ch = parts[0] ? Number(parts[0]) : 1;
+  const msb = parts[1] !== "" && parts[1] !== undefined ? Number(parts[1]) : null;
+  const lsb = parts[2] !== "" && parts[2] !== undefined ? Number(parts[2]) : null;
+  const pc = parts[3] !== "" && parts[3] !== undefined ? Number(parts[3]) : Number(parts[0]);
+  saveSongMidiPatch(musica, { ch, msb, lsb, pc });
+  sendMidiProgramChangeForSong(musica, true);
+  renderPalco();
+}
+
+// Injeta botão "🎹 Patch MIDI" em cada card do Palco e dispara automaticamente ao navegar entre músicas!
+const _prevRenderPalcoForMidiPc = renderPalco;
+renderPalco = function() {
+  _prevRenderPalcoForMidiPc();
+  const sel = document.getElementById("palco-select-repertorio");
+  const rep = repertorios.find(r => r.id === Number(sel?.value || selectedRepertorioId)) || findNextUpcomingRepertorio();
+  if (!rep || !rep.itens) return;
+
+  rep.itens.forEach((it, i) => {
+    const info = getResolvedSongDetails(it);
+    const card = document.getElementById(`stage-song-card-${i}`);
+    if (!card || card.querySelector(".btn-midi-pc-patch")) return;
+    const btnRow = card.querySelector("div.flex.flex-wrap.items-center.gap-2.pt-1");
+    if (!btnRow) return;
+    const patch = getSongMidiPatch(info.musica);
+    const safeName = String(info.musica || "").replace(/'/g, "\\'");
+    const lbl = patch ? `PC ${patch.pc}${patch.msb !== null ? ` (${patch.msb}/${patch.lsb ?? 0})` : ""}` : "Patch MIDI";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-midi-pc-patch px-2.5 py-1.5 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1";
+    btn.title = "Configurar ou enviar Bank Select / Program Change por cabo USB-MIDI";
+    btn.innerHTML = `<i class="fa-solid fa-piano-keyboard fa-keyboard"></i><span>${lbl}</span>`;
+    btn.onclick = () => {
+      if (patch) {
+        sendMidiProgramChangeForSong(info.musica, false);
+      } else {
+        openSongMidiPatchPrompt(info.musica);
+      }
+    };
+    btn.oncontextmenu = (ev) => { ev.preventDefault(); openSongMidiPatchPrompt(info.musica); };
+    btnRow.appendChild(btn);
+
+    if (patch) {
+      const btnEdit = document.createElement("button");
+      btnEdit.type = "button";
+      btnEdit.className = "px-2 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-400 hover:text-amber-300 text-[10px]";
+      btnEdit.title = "Editar Patch MIDI desta música";
+      btnEdit.innerHTML = `<i class="fa-solid fa-pen"></i>`;
+      btnEdit.onclick = () => openSongMidiPatchPrompt(info.musica);
+      btnRow.appendChild(btnEdit);
+    }
+  });
+};
+
+const _prevStepStageSongForMidiPc = stepStageSong;
+stepStageSong = function(dir) {
+  _prevStepStageSongForMidiPc(dir);
+  const sel = document.getElementById("palco-select-repertorio");
+  const rep = repertorios.find(r => r.id === Number(sel?.value || selectedRepertorioId)) || findNextUpcomingRepertorio();
+  const it = rep && rep.itens ? rep.itens[stageCurrentSongIndex] : null;
+  if (it) sendMidiProgramChangeForSong(getResolvedSongDetails(it).musica, true);
+};

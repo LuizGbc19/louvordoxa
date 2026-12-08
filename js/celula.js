@@ -385,7 +385,7 @@ const _prevSwitchTabBeforeCelula = switchTab;
 switchTab = function(tab) {
   ensureCelulaDomAndNav();
   if (tab === "celula") {
-    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio"].forEach(t => {
+    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio", "remote"].forEach(t => {
       document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== "celula");
     });
     const pill = document.getElementById("active-tab-pill");

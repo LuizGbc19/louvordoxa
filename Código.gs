@@ -29,6 +29,9 @@ function autorizarPermissoesDrive() {
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : '';
+  if (action === 'obterDadosEnsaioEquipe') {
+    return obterDadosEnsaioEquipePlanilha();
+  }
   if (action === 'migrarDocxParaTxt') {
     return migrarCifrasDocxParaTxtNoDrive();
   }
@@ -752,7 +755,10 @@ function lerDadosPlanilha() {
       logoUrl: mapaDrive.logoUrl || '',
       constantes: constantes,
       songs: songs,
-      repertorios: repertorios
+      repertorios: repertorios,
+      ensaios: lerAbaEnsaiosMap(ss),
+      integrantes: lerAbaIntegrantesLista(ss),
+      indisponibilidades: lerAbaIndisponibilidadesLista(ss)
     }))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -874,6 +880,21 @@ function processarGravacao(payload) {
   }
   if (payload.action === 'uploadGdrumAudio') {
     return salvarAudioGdrumNoDrive(payload);
+  }
+  if (payload.action === 'salvarEnsaioPlanilha') {
+    return salvarEnsaioNaPlanilha(ss, payload);
+  }
+  if (payload.action === 'salvarIntegrantePlanilha') {
+    return salvarIntegranteNaPlanilha(ss, payload);
+  }
+  if (payload.action === 'excluirIntegrantePlanilha') {
+    return excluirIntegranteNaPlanilha(ss, payload);
+  }
+  if (payload.action === 'salvarIndisponibilidadePlanilha') {
+    return salvarIndisponibilidadeNaPlanilha(ss, payload);
+  }
+  if (payload.action === 'excluirIndisponibilidadePlanilha') {
+    return excluirIndisponibilidadeNaPlanilha(ss, payload);
   }
   if (payload.action === 'salvarCifraTxtDrive') {
     return salvarCifraTxtNoDrive(payload);
@@ -2231,4 +2252,190 @@ function migrarCifrasDocxParaTxtNoDrive() {
     erros: stats.erros,
     detalhesErros: stats.detalhesErros
   })).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+// ============================================================================
+// SINCRONIZAÇÃO NA NUVEM (PLANILHA MATRIZ): ABAS 'Ensaios', 'Integrantes' e 'Indisponibilidades'
+// ============================================================================
+function obterOuCriarAbaComCabecalho(ss, nomeAba, headers) {
+  var sh = ss.getSheetByName(nomeAba);
+  if (!sh) {
+    sh = ss.insertSheet(nomeAba);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+  } else if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function lerAbaEnsaiosMap(ss) {
+  var map = {};
+  var sh = ss.getSheetByName('Ensaios');
+  if (!sh || sh.getLastRow() < 2) return map;
+  var rows = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < rows.length; i++) {
+    var chave = String(rows[i][0] || '').trim();
+    if (!chave) continue;
+    var songNotesObj = {};
+    try { songNotesObj = rows[i][7] ? JSON.parse(rows[i][7]) : {}; } catch (e) {}
+    map[chave] = {
+      chave: chave,
+      dia: String(rows[i][1] || '').trim(),
+      culto: String(rows[i][2] || '').trim(),
+      tema: String(rows[i][3] || '').trim(),
+      vocais: String(rows[i][4] || '').trim(),
+      banda: String(rows[i][5] || '').trim(),
+      generalNotes: String(rows[i][6] || ''),
+      songNotes: songNotesObj,
+      updatedAt: String(rows[i][8] || '')
+    };
+  }
+  return map;
+}
+
+function lerAbaIntegrantesLista(ss) {
+  var list = [];
+  var sh = ss.getSheetByName('Integrantes');
+  if (!sh || sh.getLastRow() < 2) return list;
+  var rows = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < rows.length; i++) {
+    var nome = String(rows[i][1] || '').trim();
+    if (!nome) continue;
+    list.push({
+      id: Number(rows[i][0]) || (i + 100),
+      nome: nome,
+      funcao: String(rows[i][2] || 'Vocal').trim(),
+      whatsapp: String(rows[i][3] || '').replace(/\D/g, '')
+    });
+  }
+  return list;
+}
+
+function lerAbaIndisponibilidadesLista(ss) {
+  var list = [];
+  var sh = ss.getSheetByName('Indisponibilidades');
+  if (!sh || sh.getLastRow() < 2) return list;
+  var rows = sh.getDataRange().getDisplayValues();
+  for (var i = 1; i < rows.length; i++) {
+    var nome = String(rows[i][1] || '').trim();
+    var dataStr = String(rows[i][2] || '').trim();
+    if (!nome || !dataStr) continue;
+    list.push({
+      id: Number(rows[i][0]) || (i + 1000),
+      nome: nome,
+      data: dataStr,
+      motivo: String(rows[i][3] || '').trim(),
+      criadoEm: String(rows[i][4] || '').trim()
+    });
+  }
+  return list;
+}
+
+function obterDadosEnsaioEquipePlanilha() {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    return ContentService.createTextOutput(JSON.stringify({
+      status: 'ok',
+      ensaios: lerAbaEnsaiosMap(ss),
+      integrantes: lerAbaIntegrantesLista(ss),
+      indisponibilidades: lerAbaIndisponibilidadesLista(ss)
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() })).setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function salvarEnsaioNaPlanilha(ss, payload) {
+  var headers = ['Chave_Culto', 'Dia', 'Culto', 'Tema', 'Escala_Vocais', 'Escala_Banda', 'Anotacoes_Gerais', 'Anotacoes_Por_Musica_JSON', 'Atualizado_Em'];
+  var sh = obterOuCriarAbaComCabecalho(ss, 'Ensaios', headers);
+  var chave = String(payload.chave || '').trim();
+  if (!chave) return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: 'Chave ausente' })).setMimeType(ContentService.MimeType.JSON);
+
+  var rowVals = [
+    chave,
+    String(payload.dia || '').trim(),
+    String(payload.culto || '').trim(),
+    String(payload.tema || '').trim(),
+    String(payload.vocais || '').trim(),
+    String(payload.banda || '').trim(),
+    String(payload.generalNotes || ''),
+    JSON.stringify(payload.songNotes || {}),
+    new Date().toISOString()
+  ];
+
+  var rows = sh.getDataRange().getDisplayValues();
+  var foundRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === chave) {
+      foundRow = i + 1;
+      break;
+    }
+  }
+  if (foundRow > 0) sh.getRange(foundRow, 1, 1, rowVals.length).setValues([rowVals]);
+  else sh.appendRow(rowVals);
+
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function salvarIntegranteNaPlanilha(ss, payload) {
+  var headers = ['ID', 'Nome', 'Funcao', 'WhatsApp'];
+  var sh = obterOuCriarAbaComCabecalho(ss, 'Integrantes', headers);
+  var m = payload.member || {};
+  var nome = String(m.nome || '').trim();
+  if (!nome) return ContentService.createTextOutput(JSON.stringify({ status: 'error' })).setMimeType(ContentService.MimeType.JSON);
+
+  var rowVals = [Number(m.id) || Date.now(), nome, String(m.funcao || 'Vocal').trim(), String(m.whatsapp || '').replace(/\D/g, '')];
+  var rows = sh.getDataRange().getDisplayValues();
+  var foundRow = -1;
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][1] || '').trim().toLowerCase() === nome.toLowerCase()) {
+      foundRow = i + 1;
+      break;
+    }
+  }
+  if (foundRow > 0) sh.getRange(foundRow, 1, 1, rowVals.length).setValues([rowVals]);
+  else sh.appendRow(rowVals);
+
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function excluirIntegranteNaPlanilha(ss, payload) {
+  var sh = ss.getSheetByName('Integrantes');
+  if (!sh || sh.getLastRow() < 2) return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+  var alvoId = String(payload.id || '').trim();
+  var alvoNome = String(payload.nome || '').trim().toLowerCase();
+  var rows = sh.getDataRange().getDisplayValues();
+  for (var i = rows.length - 1; i >= 1; i--) {
+    if ((alvoId && String(rows[i][0]).trim() === alvoId) || (alvoNome && String(rows[i][1]).trim().toLowerCase() === alvoNome)) {
+      sh.deleteRow(i + 1);
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function salvarIndisponibilidadeNaPlanilha(ss, payload) {
+  var headers = ['ID', 'Nome', 'Data', 'Motivo', 'Criado_Em'];
+  var sh = obterOuCriarAbaComCabecalho(ss, 'Indisponibilidades', headers);
+  var item = payload.item || {};
+  var nome = String(item.nome || '').trim();
+  var dataStr = String(item.data || '').trim();
+  if (!nome || !dataStr) return ContentService.createTextOutput(JSON.stringify({ status: 'error' })).setMimeType(ContentService.MimeType.JSON);
+  sh.appendRow([Number(item.id) || Date.now(), nome, dataStr, String(item.motivo || '').trim(), new Date().toISOString()]);
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function excluirIndisponibilidadeNaPlanilha(ss, payload) {
+  var sh = ss.getSheetByName('Indisponibilidades');
+  if (!sh || sh.getLastRow() < 2) return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+  var alvoId = String(payload.id || '').trim();
+  var rows = sh.getDataRange().getDisplayValues();
+  for (var i = rows.length - 1; i >= 1; i--) {
+    if (alvoId && String(rows[i][0]).trim() === alvoId) {
+      sh.deleteRow(i + 1);
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
 }

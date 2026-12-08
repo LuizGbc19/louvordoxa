@@ -145,9 +145,22 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
 
   // Decide automaticamente 1 ou 2 colunas (<= 44 linhas -> 1 coluna ampla; > 44 -> 2 colunas equilibradas)
   const useTwoCols = parsedLines.length > 44;
-  const fontSize = useTwoCols ? 8.1 : 9.6;
-  const lineH = useTwoCols ? 11.6 : 13.6;
-  const maxCharsPerLine = useTwoCols ? 44 : 84;
+  const colGapInit = 16;
+  const colWInit = useTwoCols ? ((W - M * 2 - colGapInit) / 2) : (W - M * 2);
+
+  // Calcula fonte ideal para caber sem cortar palavras (ajusta entre 6.7pt e 8.1pt em 2 colunas)
+  let fontSize = useTwoCols ? 8.0 : 9.6;
+  if (useTwoCols) {
+    const lengths = parsedLines.filter(l => l.type !== "blank").map(l => l.text.length).sort((a, b) => a - b);
+    const p90Len = lengths.length ? lengths[Math.floor(lengths.length * 0.90)] : 42;
+    const charWAt1 = fontMono.widthOfTextAtSize("M", 1);
+    if (p90Len > 0) {
+      const neededSize = (colWInit - 2) / (p90Len * charWAt1);
+      fontSize = Math.max(6.6, Math.min(8.1, neededSize));
+    }
+  }
+  const lineH = useTwoCols ? Math.max(9.8, fontSize * 1.42) : 13.6;
+  const maxCharsPerLine = Math.max(36, Math.floor((colWInit - 2) / fontMono.widthOfTextAtSize("M", fontSize)));
 
   const displayTom = sanitizePdfWinAnsi(transposeChordToken(info.tom || "-", semitones));
   const bpmNum = extractNumericBpm(info.tempo);
@@ -275,7 +288,7 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
   let pageNum = 1;
   let curP = createStyledPage(true, pageNum);
   let colIdx = 0; // 0 = esquerda, 1 = direita
-  const colGap = 18;
+  const colGap = 16;
   const colW = useTwoCols ? ((W - M * 2 - colGap) / 2) : (W - M * 2);
   let y = curP.contentTopY;
 
@@ -319,18 +332,46 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
       y -= lineH * 0.55;
     } else if (item.type === "section") {
       y -= 5;
-      const secText = item.text.slice(0, maxCharsPerLine);
-      const secW = Math.min(colW, Math.max(58, secText.length * 5.6 + 14));
+      const secText = item.text;
+      let secSize = 7.8;
+      const secTxtW = fontHelvBold.widthOfTextAtSize(secText, secSize);
+      if (secTxtW > colW - 14) secSize = Math.max(5.8, secSize * ((colW - 14) / secTxtW));
+      const secW = Math.min(colW, Math.max(58, fontHelvBold.widthOfTextAtSize(secText, secSize) + 14));
       curP.page.drawRectangle({ x: xBase, y: y - 3, width: secW, height: 13.5, color: colSecBg });
       curP.page.drawRectangle({ x: xBase, y: y - 3, width: 2.8, height: 13.5, color: colGold });
-      curP.page.drawText(secText, { x: xBase + 7, y: y + 0.5, size: 7.8, font: fontHelvBold, color: colGoldDark });
+      curP.page.drawText(secText, { x: xBase + 7, y: y + 0.5, size: secSize, font: fontHelvBold, color: colGoldDark });
       y -= (lineH + 4);
     } else if (item.type === "chord") {
-      curP.page.drawText(item.text.slice(0, maxCharsPerLine), { x: xBase, y: y, size: fontSize, font: fontMonoBold, color: colRed });
+      // Nunca corta acordes: se a linha for ligeiramente maior que a coluna, ajusta a fonte apenas nesta linha
+      let cSize = fontSize;
+      const cW = fontMonoBold.widthOfTextAtSize(item.text, cSize);
+      if (cW > colW - 2) cSize = Math.max(5.4, cSize * ((colW - 2) / cW));
+      curP.page.drawText(item.text, { x: xBase, y: y, size: cSize, font: fontMonoBold, color: colRed });
       y -= lineH;
     } else {
-      curP.page.drawText(item.text.slice(0, maxCharsPerLine), { x: xBase, y: y, size: fontSize, font: fontMono, color: colInk });
-      y -= lineH;
+      // Letras: se couber com leve ajuste fino (até -1.1pt) mantém em 1 linha alinhada aos acordes;
+      // caso contrário quebra limpo por palavra (sem nunca cortar palavras no meio!)
+      const lW = fontMono.widthOfTextAtSize(item.text, fontSize);
+      if (lW <= colW - 2) {
+        curP.page.drawText(item.text, { x: xBase, y: y, size: fontSize, font: fontMono, color: colInk });
+        y -= lineH;
+      } else {
+        const shrinkSize = fontSize * ((colW - 2) / lW);
+        if (shrinkSize >= Math.max(5.8, fontSize - 1.2)) {
+          curP.page.drawText(item.text, { x: xBase, y: y, size: shrinkSize, font: fontMono, color: colInk });
+          y -= lineH;
+        } else {
+          const wrapped = wrapPdfTextLines(item.text, maxCharsPerLine);
+          for (let wIdx = 0; wIdx < wrapped.length; wIdx++) {
+            if ((y - lineH) < curP.bottomLimitY) {
+              advanceColumnOrPage();
+            }
+            const xW = M + (colIdx === 1 ? (colW + colGap) : 0);
+            curP.page.drawText(wrapped[wIdx], { x: xW, y: y, size: fontSize, font: fontMono, color: colInk });
+            y -= lineH;
+          }
+        }
+      }
     }
   }
 }
