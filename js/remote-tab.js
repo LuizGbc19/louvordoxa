@@ -135,20 +135,26 @@ function rtabSliderToVol(s) {
   return num <= 0 ? 0 : Math.pow(num / RTAB_UNITY_SLIDER, 4);
 }
 
+let rtabConsecErrors = 0;
+
 function rtabRefreshAll() {
   if (!rtabBaseUrl) return;
   fetch(`${rtabBaseUrl}/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT`, { cache: "no-store" })
-    .then(r => r.text())
-    .then(rtabParseResponse)
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+    .then(txt => { rtabConsecErrors = 0; try { rtabParseResponse(txt); } catch (e) { console.error(e); } })
     .catch(() => {
-      const mixed = (window.location.protocol === "https:" && rtabBaseUrl.startsWith("http://"));
-      updateRemoteTabConnUi(false, "Desconectado", mixed);
+      rtabConsecErrors++;
+      if (rtabConsecErrors >= 3) {
+        const mixed = (window.location.protocol === "https:" && rtabBaseUrl.startsWith("http://"));
+        updateRemoteTabConnUi(false, "Desconectado", mixed);
+      }
     });
 }
 
 function startRemoteTabPolling() {
   stopRemoteTabPolling();
   if (!rtabBaseUrl) return;
+  rtabConsecErrors = 0;
   rtabRefreshAll();
   const loop = () => {
     const view = document.getElementById("view-remote");
@@ -161,17 +167,20 @@ function startRemoteTabPolling() {
       ? "/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT"
       : "/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE";
     fetch(rtabBaseUrl + req, { cache: "no-store" })
-      .then(r => r.text())
-      .then(rtabParseResponse)
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(txt => { rtabConsecErrors = 0; try { rtabParseResponse(txt); } catch (e) { console.error(e); } })
       .catch(() => {
-        const mixed = (window.location.protocol === "https:" && rtabBaseUrl.startsWith("http://"));
-        updateRemoteTabConnUi(false, "Desconectado", mixed);
+        rtabConsecErrors++;
+        if (rtabConsecErrors >= 3) {
+          const mixed = (window.location.protocol === "https:" && rtabBaseUrl.startsWith("http://"));
+          updateRemoteTabConnUi(false, "Desconectado", mixed);
+        }
       })
       .finally(() => {
-        rtabPollingTimer = setTimeout(loop, 280);
+        rtabPollingTimer = setTimeout(loop, 320);
       });
   };
-  rtabPollingTimer = setTimeout(loop, 300);
+  rtabPollingTimer = setTimeout(loop, 350);
 }
 
 function stopRemoteTabPolling() {

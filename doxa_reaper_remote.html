@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA Remote" />
-  <title>DOXA — Controle Remoto REAPER v2.6</title>
+  <title>DOXA — Controle Remoto REAPER v2.6.1</title>
   <style>
     :root {
       --bg: #000000;
@@ -350,7 +350,7 @@
       <div class="brand-badge">DX</div>
       <div>
         <div class="brand-title">DOXA REMOTE</div>
-        <div class="brand-sub">REAPER Live Control v2.6 • Black & Gold</div>
+        <div class="brand-sub">REAPER Live Control v2.6.1 • Black & Gold</div>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;">
@@ -1128,25 +1128,38 @@
     let pollTick = 0;
     function refreshAll() {
       fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT', { cache: 'no-store' })
-        .then(r => r.text())
-        .then(parseReaperResponse)
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(txt => { consecutivePollErrors = 0; try { parseReaperResponse(txt); } catch (e) { console.error(e); } })
         .catch(() => {
-          document.getElementById('conn-dot').className = 'dot offline';
-          document.getElementById('conn-text').textContent = 'Desconectado';
+          consecutivePollErrors++;
+          if (consecutivePollErrors >= 3) {
+            document.getElementById('conn-dot').className = 'dot offline';
+            document.getElementById('conn-text').textContent = 'Desconectado';
+          }
         });
     }
 
+    let consecutivePollErrors = 0;
     function pollLoop() {
       pollTick++;
       const req = (pollTick % 5 === 1)
         ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT'
         : '/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE';
       fetch(req, { cache: 'no-store' })
-        .then(r => r.text())
-        .then(parseReaperResponse)
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        })
+        .then(txt => {
+          consecutivePollErrors = 0;
+          try { parseReaperResponse(txt); } catch (e) { console.error('DOXA Remote parse error:', e); }
+        })
         .catch(() => {
-          document.getElementById('conn-dot').className = 'dot offline';
-          document.getElementById('conn-text').textContent = 'Desconectado';
+          consecutivePollErrors++;
+          if (consecutivePollErrors >= 3) {
+            document.getElementById('conn-dot').className = 'dot offline';
+            document.getElementById('conn-text').textContent = 'Desconectado';
+          }
         })
         .finally(() => setTimeout(pollLoop, 250));
     }
@@ -1258,6 +1271,43 @@
       padCurrentVoice = { key: keyName, gain: voiceGain, oscs };
       padActiveKey = keyName;
       if (prevVoice) fadeOutRemoteVoice(prevVoice, fadeSec);
+      renderRemotePadGrid();
+    }
+
+    function stopRemotePad() {
+      if (padCurrentVoice) {
+        fadeOutRemoteVoice(padCurrentVoice, 3.0);
+        padCurrentVoice = null;
+      }
+      padActiveKey = null;
+      renderRemotePadGrid();
+    }
+
+    function setRemotePadVolume(v) {
+      padVol = Math.max(0, Math.min(1, Number(v) / 100));
+      const lbl = document.getElementById('pad-vol-pct');
+      if (lbl) lbl.textContent = Math.round(padVol * 100) + '%';
+      if (padMasterGain && padCtx) padMasterGain.gain.setTargetAtTime(padVol, padCtx.currentTime, 0.05);
+    }
+
+    function setRemotePadCutoff(hz) {
+      padCutoff = Math.max(250, Math.min(4500, Number(hz) || 1100));
+      if (padFilter && padCtx) padFilter.frequency.setTargetAtTime(padCutoff, padCtx.currentTime, 0.05);
+    }
+
+    function onChangeRemotePadTimbre(val) {
+      padTimbre = val;
+      const defaultCut = val === 'shimmer' ? 2100 : (val === 'deep' ? 520 : 1100);
+      const sl = document.getElementById('remote-pad-cutoff');
+      if (sl) sl.value = defaultCut;
+      setRemotePadCutoff(defaultCut);
+      if (padActiveKey) {
+        const k = padActiveKey;
+        padActiveKey = null;
+        toggleRemotePadKey(k);
+      }
+    }
+
       // =========================================================================
     // FIXAR TRANSPORTE + MINIMIZAR SEÇÕES + TELEPROMPTER DE CIFRAS (.TXT)
     // =========================================================================
@@ -1578,42 +1628,6 @@
     }
 
     loadLayoutPrefs();
-    renderRemotePadGrid();
-    }
-
-    function stopRemotePad() {
-      if (padCurrentVoice) {
-        fadeOutRemoteVoice(padCurrentVoice, 3.0);
-        padCurrentVoice = null;
-      }
-      padActiveKey = null;
-      renderRemotePadGrid();
-    }
-
-    function setRemotePadVolume(v) {
-      padVol = Math.max(0, Math.min(1, Number(v) / 100));
-      const lbl = document.getElementById('pad-vol-pct');
-      if (lbl) lbl.textContent = Math.round(padVol * 100) + '%';
-      if (padMasterGain && padCtx) padMasterGain.gain.setTargetAtTime(padVol, padCtx.currentTime, 0.05);
-    }
-
-    function setRemotePadCutoff(hz) {
-      padCutoff = Math.max(250, Math.min(4500, Number(hz) || 1100));
-      if (padFilter && padCtx) padFilter.frequency.setTargetAtTime(padCutoff, padCtx.currentTime, 0.05);
-    }
-
-    function onChangeRemotePadTimbre(val) {
-      padTimbre = val;
-      const defaultCut = val === 'shimmer' ? 2100 : (val === 'deep' ? 520 : 1100);
-      const sl = document.getElementById('remote-pad-cutoff');
-      if (sl) sl.value = defaultCut;
-      setRemotePadCutoff(defaultCut);
-      if (padActiveKey) {
-        const k = padActiveKey;
-        padActiveKey = null;
-        toggleRemotePadKey(k);
-      }
-    }
 
     renderRemotePadGrid();
     loadHolyricsCfg();
