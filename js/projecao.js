@@ -1,5 +1,5 @@
 // ============================================================================
-// DOXA v6.3.0 — MÓDULO DOXA PROJEÇÃO (PAINEL DO OPERADOR + TELÃO + OBS + BÍBLIA)
+// DOXA v6.3.1 — MÓDULO DOXA PROJEÇÃO (PAINEL + TELÃO + REAPER BATERIA + REMOTE)
 // ============================================================================
 const PROJ_CHANNEL = ("BroadcastChannel" in window) ? new BroadcastChannel("doxa_projecao_v1") : null;
 
@@ -32,13 +32,24 @@ let projSlideIdx = -1;
 let projLinesPerSlide = 2;
 let projPreviewRenderer = null;
 
-// Áudio Reativo (Web Audio API)
-let projAudioActive = false;
-let projAudioStream = null;
-let projAudioCtx = null;
-let projAnalyser = null;
-let projAudioRaf = null;
-let projAudioSens = 1.3;
+// Ponte Unificada com o REAPER (Letra + Áudio Reativo Bateria + Comandos do DOXA Remote)
+let projReaperUrl = "";
+let projReaperConnected = false;
+let projReaperPollTimer = null;
+let projReaperConsecErr = 0;
+let projFollowReaperLyrics = true;
+let projAudioReaperActive = true; // Padrão: pega Kick/Snare/Bateria direto do REAPER (0 conflito de áudio!)
+let projLastReaperLyric = "";
+let projLastRemoteCmdTs = "";
+let projLastPushedStateStr = "";
+
+// Áudio Reativo via Microfone/Mesa (Opcional)
+let projMicActive = false;
+let projMicStream = null;
+let projMicCtx = null;
+let projMicAnalyser = null;
+let projMicRaf = null;
+let projAudioSens = 1.25;
 let projAudioExplosion = false;
 let projLastAudioPushMs = 0;
 
@@ -46,11 +57,6 @@ let projLastAudioPushMs = 0;
 let projTimerSeconds = 300;
 let projTimerRunning = false;
 let projTimerInterval = null;
-
-// Sincronia automática com REAPER (track Lyrics)
-let projFollowReaper = false;
-let projReaperTimer = null;
-let projLastReaperLyric = "";
 
 // Bíblia rápida (base embutida + suporte a JSON completo importado no IndexedDB)
 let projImportedBible = null;
@@ -93,6 +99,17 @@ const PROJ_BUILTIN_VERSES = {
   "ap 4 8":  { ref: "Apocalipse 4:8", text: "Santo, santo, santo é o Senhor, o Deus todo-poderoso, que era, que é e que há de vir." }
 };
 
+function projPushStateToReaperRemote() {
+  if (!projReaperConnected || !projReaperUrl) return;
+  const preview = (projState.mode === "lyric" || projState.mode === "bible")
+    ? (projState.text || "").replace(/\s+/g, " ").trim().slice(0, 72)
+    : (projState.mode === "timer" ? `TIMER ${projState.timerFormatted}` : (projState.mode === "pix" ? "PIX / AVISO" : (projState.mode === "black" ? "TELA PRETA" : "LOGO / DESCANSO")));
+  const packed = `${projState.mode}|${projState.themeId}|${projFollowReaperLyrics ? 1 : 0}|${projAudioExplosion ? 1 : 0}|${preview}`;
+  if (packed === projLastPushedStateStr) return;
+  projLastPushedStateStr = packed;
+  fetch(`${projReaperUrl}/_/SET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE/${encodeURIComponent(packed)}`, { cache: "no-store" }).catch(() => {});
+}
+
 function projBroadcastState() {
   const payload = Object.assign({}, projState);
   try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(payload)); } catch (e) {}
@@ -100,6 +117,7 @@ function projBroadcastState() {
     try { PROJ_CHANNEL.postMessage({ type: "STATE", payload }); } catch (e) {}
   }
   projUpdateMiniPreview();
+  projPushStateToReaperRemote();
 }
 
 if (PROJ_CHANNEL) {
@@ -156,7 +174,177 @@ function projUpdateMiniPreview() {
   }
 }
 
-// Converte uma cifra (.TXT) ou letra pura em blocos de slides limpos (remove linhas de acordes!)
+// ============================================================================
+// PONTE UNIFICADA REAPER (LETRA + ÁUDIO REATIVO BATERIA + COMANDOS REMOTE)
+// ============================================================================
+function projUpdateReaperConnUi(ok, msg, showMixedHint = false) {
+  projReaperConnected = ok;
+  const dot = document.getElementById("proj-reaper-dot");
+  const lbl = document.getElementById("proj-reaper-status");
+  const warn = document.getElementById("proj-reaper-mixed-warn");
+  if (dot) dot.className = "w-2.5 h-2.5 rounded-full inline-block " + (ok ? "bg-amber-400" : "bg-zinc-600");
+  if (lbl) lbl.textContent = msg;
+  if (warn) warn.classList.toggle("hidden", !showMixedHint);
+}
+
+function projConnectReaperBridge() {
+  const inp = document.getElementById("proj-reaper-url-inp");
+  let val = (inp ? inp.value : projReaperUrl || "").trim().replace(/\/+$/, "");
+  if (!val) val = "http://127.0.0.1:8080";
+  if (!/^https?:\/\//i.test(val)) val = "http://" + val;
+  val = val.replace(/\/doxa_reaper_remote\.html.*$/i, "");
+  projReaperUrl = val;
+  if (inp) inp.value = val;
+  try { localStorage.setItem("doxa_reaper_remote_url", val); } catch (e) {}
+
+  projStopReaperBridge(false);
+  projReaperConsecErr = 0;
+  projUpdateReaperConnUi(false, "Conectando...", false);
+  projStartReaperPollLoop();
+}
+
+function projStopReaperBridge(updateUi = true) {
+  if (projReaperPollTimer) { clearTimeout(projReaperPollTimer); projReaperPollTimer = null; }
+  if (updateUi) projUpdateReaperConnUi(false, "Desconectado", false);
+}
+
+function projToggleReaperLyrics(forceVal) {
+  projFollowReaperLyrics = (typeof forceVal === "boolean") ? forceVal : !projFollowReaperLyrics;
+  const btn = document.getElementById("proj-btn-reaper-lyrics");
+  if (btn) {
+    btn.textContent = projFollowReaperLyrics ? "⚡ Letra REAPER: ON" : "⚡ Letra REAPER: OFF";
+    btn.className = projFollowReaperLyrics
+      ? "px-2.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black"
+      : "px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold";
+  }
+  if (projFollowReaperLyrics && !projReaperPollTimer && projReaperUrl) {
+    projStartReaperPollLoop();
+  }
+  projPushStateToReaperRemote();
+}
+
+function projToggleAudioReaper(forceVal) {
+  projAudioReaperActive = (typeof forceVal === "boolean") ? forceVal : !projAudioReaperActive;
+  if (projAudioReaperActive && projMicActive) projToggleMicAudioReactive(); // Nunca deixa Mic conflitando com REAPER
+  const btn = document.getElementById("proj-btn-audio-reaper");
+  if (btn) {
+    btn.textContent = projAudioReaperActive ? "🥁 Bateria REAPER: ON" : "🥁 Bateria REAPER: OFF";
+    btn.className = projAudioReaperActive
+      ? "px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex-1"
+      : "px-3 py-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex-1";
+  }
+  if (!projAudioReaperActive) {
+    projSendAudioMeters(0, 0, 0);
+  } else if (!projReaperPollTimer && projReaperUrl) {
+    projStartReaperPollLoop();
+  }
+}
+
+function projSendAudioMeters(kick, snare, energy) {
+  const kb = document.getElementById("proj-vu-kick");
+  const sb = document.getElementById("proj-vu-snare");
+  if (kb) kb.style.width = Math.round(Math.min(1, kick) * 100) + "%";
+  if (sb) sb.style.width = Math.round(Math.min(1, snare) * 100) + "%";
+
+  const payload = { kick, snare, energy, explosion: projAudioExplosion };
+  if (projPreviewRenderer) projPreviewRenderer.setAudio(payload);
+  if (PROJ_CHANNEL) PROJ_CHANNEL.postMessage({ type: "AUDIO", payload });
+}
+
+function projExecuteRemoteCmd(rawCmd) {
+  if (!rawCmd) return;
+  const parts = rawCmd.split(":");
+  const ts = parts[0];
+  const action = (parts[1] || "").toUpperCase();
+  const val = parts.slice(2).join(":");
+  if (!ts || ts === projLastRemoteCmdTs) return;
+  projLastRemoteCmdTs = ts;
+
+  if (action === "NEXT") projStepSlide(1);
+  else if (action === "PREV") projStepSlide(-1);
+  else if (action === "LOGO") projToggleStandbyLogo();
+  else if (action === "BLACK") projToggleBlackout();
+  else if (action === "EXPLOSION") {
+    projAudioExplosion = !projAudioExplosion;
+    const b = document.getElementById("proj-btn-explosion");
+    if (b) { b.classList.toggle("bg-amber-500", projAudioExplosion); b.classList.toggle("text-black", projAudioExplosion); }
+    projPushStateToReaperRemote();
+  } else if (action === "REAPER_LYRICS") {
+    projToggleReaperLyrics();
+  } else if (action === "THEME" && val) {
+    projSelectTheme(val);
+  }
+}
+
+function projStartReaperPollLoop() {
+  if (!projReaperUrl) return;
+  const tick = () => {
+    if (!projReaperUrl) { projReaperPollTimer = null; return; }
+    const req = `${projReaperUrl}/_/TRANSPORT;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/DRUM_PEAKS;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD`;
+    fetch(req, { cache: "no-store" })
+      .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+      .then(txt => {
+        projReaperConsecErr = 0;
+        let isPlaying = false;
+        const lines = txt.split("\n");
+        lines.forEach(line => {
+          const p = line.split("\t");
+          if (p[0] === "TRANSPORT") {
+            const ps = parseInt(p[1], 10) || 0;
+            isPlaying = (ps & 1) !== 0;
+          } else if (p[0] === "EXTSTATE" && p[1] === "DOXA_PLAYLIST" && p[2] === "LYRICS") {
+            const rawVal = p[3] || "";
+            if (projFollowReaperLyrics && rawVal !== projLastReaperLyric) {
+              projLastReaperLyric = rawVal;
+              const segs = rawVal.split("|||");
+              const cur = (segs[0] || "").replace(/\\n/g, "\n").trim();
+              const nxt = (segs[1] || "").replace(/\\n/g, "\n").trim();
+              if (cur) {
+                projState.mode = "lyric";
+                projState.text = cur;
+                projState.nextText = nxt;
+                projState.ref = "";
+                projBroadcastState();
+              } else if (isPlaying && projState.mode === "lyric" && projState.text) {
+                // Entre frases / instrumental: limpa o texto suavemente mantendo o fundo animado
+                projState.text = "";
+                projState.nextText = nxt;
+                projBroadcastState();
+              }
+            }
+          } else if (p[0] === "EXTSTATE" && p[1] === "DOXA_PLAYLIST" && p[2] === "DRUM_PEAKS") {
+            if (projAudioReaperActive && !projMicActive) {
+              const vals = (p[3] || "0:0:0").split(":");
+              const k = Math.min(1, (parseFloat(vals[0]) || 0) * projAudioSens);
+              const s = Math.min(1, (parseFloat(vals[1]) || 0) * projAudioSens);
+              const e = Math.min(1, (parseFloat(vals[2]) || 0) * projAudioSens);
+              projSendAudioMeters(k, s, e);
+            }
+          } else if (p[0] === "EXTSTATE" && p[1] === "DOXA_PLAYLIST" && p[2] === "PROJ_CMD") {
+            if (p[3]) projExecuteRemoteCmd(p[3].trim());
+          }
+        });
+        projUpdateReaperConnUi(true, isPlaying ? "REAPER: TOCANDO" : "REAPER: CONECTADO", false);
+        projPushStateToReaperRemote();
+      })
+      .catch(() => {
+        projReaperConsecErr++;
+        if (projReaperConsecErr >= 3) {
+          const isMixed = (window.location.protocol === "https:" && projReaperUrl.startsWith("http://"));
+          projUpdateReaperConnUi(false, "REAPER: Desconectado", isMixed);
+        }
+      })
+      .finally(() => {
+        const delay = projAudioReaperActive ? 85 : 220;
+        projReaperPollTimer = setTimeout(tick, delay);
+      });
+  };
+  tick();
+}
+
+// ============================================================================
+// EXTRAÇÃO DE LETRA, ROTEIRO E SLIDES MANUAIS
+// ============================================================================
 function projExtractPureLyricsFromText(rawText) {
   if (!rawText) return [];
   const clean = decodeHtmlEntitiesClean(rawText).replace(/\{\{C:|\}\}/g, "").replace(/\r\n/g, "\n");
@@ -168,7 +356,6 @@ function projExtractPureLyricsFromText(rawText) {
       if (kept.length > 0 && kept[kept.length - 1] !== "") kept.push("");
       continue;
     }
-    // Ignora cabeçalhos de seção ou linhas que são puramente acordes
     if (/^(\[.*?\]|(?:intro|introducao|introdução|verso\s*\d*|primeira\s+parte|segunda\s+parte|pré-refrão|pre-refrao|refrão|refrao|coro|ponte|bridge|instrumental|solo|interl[uú]dio|final|tom\s*:.*)\s*:?)$/i.test(ln)) {
       if (kept.length > 0 && kept[kept.length - 1] !== "") kept.push("");
       continue;
@@ -177,7 +364,6 @@ function projExtractPureLyricsFromText(rawText) {
     kept.push(ln);
   }
 
-  // Agrupa por parágrafos e divide pelo projLinesPerSlide
   const rawBlocks = kept.join("\n").split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
   const slides = [];
   rawBlocks.forEach(block => {
@@ -250,7 +436,6 @@ async function projSelectSongFromQueue(idx) {
 
   const key = normalizeSongKey(item.musica);
 
-  // 1. Verifica letra personalizada já salva para Projeção
   const savedProj = await dbGet("catalog", "projLyrics_" + key);
   if (savedProj && Array.isArray(savedProj) && savedProj.length > 0) {
     projSlides = savedProj;
@@ -258,7 +443,6 @@ async function projSelectSongFromQueue(idx) {
     return;
   }
 
-  // 2. Verifica se já existe gabarito de slides da aba MIDI & Holyrics
   const savedMidis = await dbGet("catalog", "midiAutomations");
   if (savedMidis && savedMidis[key] && Array.isArray(savedMidis[key].slides) && savedMidis[key].slides.length > 0) {
     projSlides = savedMidis[key].slides.map(s => String(s.text || "").trim()).filter(Boolean);
@@ -266,7 +450,6 @@ async function projSelectSongFromQueue(idx) {
     return;
   }
 
-  // 3. Extrai automaticamente a letra limpa a partir da cifra .TXT do DOXA!
   const info = getResolvedSongDetails(item);
   const rawChordTxt = await extractAndCacheSongChordText(info);
   if (rawChordTxt && rawChordTxt.trim()) {
@@ -311,9 +494,10 @@ function projRenderSlides() {
   }).join("");
 }
 
-function projGoToSlide(idx, fromReaper = false) {
+function projGoToSlide(idx) {
   if (idx < 0 || idx >= projSlides.length) return;
-  if (!fromReaper && projFollowReaper) projToggleReaperSync(false);
+  // Ao avançar manualmente, pausa o modo automático de letra do REAPER para não sobrescrever
+  if (projFollowReaperLyrics) projToggleReaperLyrics(false);
   projSlideIdx = idx;
   projState.mode = "lyric";
   projState.text = projSlides[idx];
@@ -380,22 +564,19 @@ function projChangeLinesSplit(val) {
   }
 }
 
-// Busca Rápida (Música Fora do Roteiro)
 function projSearchCatalogInput(val) {
   const drop = document.getElementById("proj-quick-search-drop");
   if (!drop) return;
   const q = String(val || "").toLowerCase().trim();
   if (!q) { drop.classList.add("hidden"); return; }
   const found = songs.filter(s => (s.musica && s.musica.toLowerCase().includes(q)) || (s.autor && s.autor.toLowerCase().includes(q))).slice(0, 15);
-  if (!found.length) {
-    drop.innerHTML = `<div class="p-3 text-xs text-slate-400">Nenhuma música encontrada.</div>`;
-  } else {
-    drop.innerHTML = found.map(s => `
+  drop.innerHTML = found.length
+    ? found.map(s => `
       <button type="button" onclick="projAddAndSelectSongFromCatalog(${s.id})" class="w-full text-left px-3 py-2 text-xs text-white hover:bg-amber-500/20 border-b border-slate-800 flex justify-between gap-2">
         <span class="truncate font-bold">${s.musica}</span>
         <span class="text-amber-300 font-bold shrink-0">${s.tom || '-'}</span>
-      </button>`).join("");
-  }
+      </button>`).join("")
+    : `<div class="p-3 text-xs text-slate-400">Nenhuma música encontrada.</div>`;
   drop.classList.remove("hidden");
 }
 
@@ -435,9 +616,7 @@ function projRenderThemesGrid() {
 function projHandleCustomBgUpload(input) {
   if (!input.files || !input.files[0]) return;
   const f = input.files[0];
-  const isVideo = f.type.startsWith("video/");
-  if (isVideo) {
-    // Vídeos locais via ObjectURL (funciona na mesma origem em telao.html)
+  if (f.type.startsWith("video/")) {
     projState.customBgUrl = URL.createObjectURL(f);
     projState.customBgType = "video";
     projBroadcastState();
@@ -454,40 +633,37 @@ function projHandleCustomBgUpload(input) {
 }
 
 // ============================================================================
-// MOTOR ÁUDIO-REATIVO (BUMBO & CAIXA VIA MICROFONE OU MESA DE SOM)
+// ÁUDIO REATIVO OPCIONAL VIA MICROFONE (DESLIGADO POR PADRÃO PARA NÃO CONFLITAR)
 // ============================================================================
-async function projToggleAudioReactive() {
-  const btn = document.getElementById("proj-btn-audio-react");
-  if (projAudioActive) {
-    projAudioActive = false;
-    if (projAudioRaf) { cancelAnimationFrame(projAudioRaf); projAudioRaf = null; }
-    if (projAudioStream) { projAudioStream.getTracks().forEach(t => t.stop()); projAudioStream = null; }
-    if (btn) { btn.textContent = "🎙️ Ligar Áudio da Banda"; btn.className = "px-3 py-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex-1"; }
-    const zero = { kick: 0, snare: 0, energy: 0, explosion: false };
-    if (projPreviewRenderer) projPreviewRenderer.setAudio(zero);
-    if (PROJ_CHANNEL) PROJ_CHANNEL.postMessage({ type: "AUDIO", payload: zero });
+async function projToggleMicAudioReactive() {
+  const btn = document.getElementById("proj-btn-audio-mic");
+  if (projMicActive) {
+    projMicActive = false;
+    if (projMicRaf) { cancelAnimationFrame(projMicRaf); projMicRaf = null; }
+    if (projMicStream) { projMicStream.getTracks().forEach(t => t.stop()); projMicStream = null; }
+    if (btn) { btn.textContent = "🎙️ Mic"; btn.className = "px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold"; }
+    projSendAudioMeters(0, 0, 0);
     return;
   }
 
   try {
-    projAudioStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (projAudioReaperActive) projToggleAudioReaper(false);
+    projMicStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const AC = window.AudioContext || window.webkitAudioContext;
-    projAudioCtx = new AC();
-    const src = projAudioCtx.createMediaStreamSource(projAudioStream);
-    projAnalyser = projAudioCtx.createAnalyser();
-    projAnalyser.fftSize = 512;
-    projAnalyser.smoothingTimeConstant = 0.65;
-    src.connect(projAnalyser);
+    projMicCtx = new AC();
+    const src = projMicCtx.createMediaStreamSource(projMicStream);
+    projMicAnalyser = projMicCtx.createAnalyser();
+    projMicAnalyser.fftSize = 512;
+    projMicAnalyser.smoothingTimeConstant = 0.65;
+    src.connect(projMicAnalyser);
 
-    projAudioActive = true;
-    if (btn) { btn.textContent = "🔴 Áudio Reativo: ON"; btn.className = "px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex-1"; }
+    projMicActive = true;
+    if (btn) { btn.textContent = "🔴 Mic"; btn.className = "px-2.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black"; }
 
-    const data = new Uint8Array(projAnalyser.frequencyBinCount);
+    const data = new Uint8Array(projMicAnalyser.frequencyBinCount);
     const loop = (now) => {
-      if (!projAudioActive || !projAnalyser) return;
-      projAnalyser.getByteFrequencyData(data);
-
-      // Bumbo (20–160Hz ~ bins 1..6) e Caixa (250–2500Hz ~ bins 8..42)
+      if (!projMicActive || !projMicAnalyser) return;
+      projMicAnalyser.getByteFrequencyData(data);
       let kSum = 0, sSum = 0, eSum = 0;
       for (let i = 1; i <= 6; i++) kSum += data[i];
       for (let i = 8; i <= 42; i++) sSum += data[i];
@@ -497,69 +673,16 @@ async function projToggleAudioReactive() {
       const snare = Math.min(1, (sSum / (35 * 255)) * projAudioSens * 1.65);
       const energy = Math.min(1, (eSum / (63 * 255)) * projAudioSens * 1.35);
 
-      const kb = document.getElementById("proj-vu-kick"), sb = document.getElementById("proj-vu-snare");
-      if (kb) kb.style.width = Math.round(kick * 100) + "%";
-      if (sb) sb.style.width = Math.round(snare * 100) + "%";
-
-      const payload = { kick, snare, energy, explosion: projAudioExplosion };
-      if (projPreviewRenderer) projPreviewRenderer.setAudio(payload);
-
-      if (now - projLastAudioPushMs > 32 && PROJ_CHANNEL) {
+      if (now - projLastAudioPushMs > 34) {
         projLastAudioPushMs = now;
-        PROJ_CHANNEL.postMessage({ type: "AUDIO", payload });
+        projSendAudioMeters(kick, snare, energy);
       }
-      projAudioRaf = requestAnimationFrame(loop);
+      projMicRaf = requestAnimationFrame(loop);
     };
-    projAudioRaf = requestAnimationFrame(loop);
+    projMicRaf = requestAnimationFrame(loop);
   } catch (e) {
-    alert("Permita o acesso ao microfone/interface de áudio para o fundo reagir à bateria.");
+    alert("Permita o acesso ao microfone para usar o modo Mic (ou use '🥁 Bateria REAPER', que não usa microfone).");
   }
-}
-
-// ============================================================================
-// SINCRONIA AUTOMÁTICA COM O REAPER (TRACK LYRICS -> TELÃO)
-// ============================================================================
-function projToggleReaperSync(forceVal) {
-  projFollowReaper = (typeof forceVal === "boolean") ? forceVal : !projFollowReaper;
-  const btn = document.getElementById("proj-btn-reaper-sync");
-  if (btn) {
-    btn.textContent = projFollowReaper ? "⚡ REAPER Sync: ON" : "⚡ Seguir REAPER";
-    btn.className = projFollowReaper
-      ? "px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black"
-      : "px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold";
-  }
-  if (projReaperTimer) { clearInterval(projReaperTimer); projReaperTimer = null; }
-  if (!projFollowReaper) return;
-
-  const url = (localStorage.getItem("doxa_reaper_remote_url") || "").trim().replace(/\/+$/, "");
-  if (!url) {
-    alert("Configure primeiro o link do REAPER na aba 'REAPER Remote' (ex: http://192.168.0.15:8080).");
-    projToggleReaperSync(false);
-    return;
-  }
-
-  projReaperTimer = setInterval(() => {
-    fetch(`${url}/_/GET/EXTSTATE/DOXA_PLAYLIST/LYRICS`, { cache: "no-store" })
-      .then(r => r.text())
-      .then(txt => {
-        const line = txt.split("\n").find(l => l.startsWith("EXTSTATE\tDOXA_PLAYLIST\tLYRICS"));
-        if (!line) return;
-        const val = (line.split("\t")[3] || "");
-        if (val === projLastReaperLyric) return;
-        projLastReaperLyric = val;
-        const parts = val.split("|||");
-        const cur = (parts[0] || "").replace(/\\n/g, "\n").trim();
-        const nxt = (parts[1] || "").replace(/\\n/g, "\n").trim();
-        if (cur) {
-          projState.mode = "lyric";
-          projState.text = cur;
-          projState.nextText = nxt;
-          projState.ref = "";
-          projBroadcastState();
-        }
-      })
-      .catch(() => {});
-  }, 280);
 }
 
 // ============================================================================
@@ -615,8 +738,6 @@ function projSearchAndProjectBible(autoProject = true) {
   const vEnd = m[4] ? parseInt(m[4], 10) : vStart;
 
   let foundText = "", foundRef = "";
-
-  // 1. Busca na Bíblia JSON completa importada
   if (Array.isArray(projImportedBible)) {
     const book = projImportedBible.find(b => {
       const ab = String(b.abbrev || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -635,19 +756,14 @@ function projSearchAndProjectBible(autoProject = true) {
       }
     }
   }
-
-  // 2. Fallback na base embutida de versículos essenciais
   if (!foundText) {
-    const lookupKey = `${bookKey} ${cap} ${vStart}`;
-    const built = PROJ_BUILTIN_VERSES[lookupKey];
+    const built = PROJ_BUILTIN_VERSES[`${bookKey} ${cap} ${vStart}`];
     if (built) { foundText = built.text; foundRef = built.ref; }
   }
-
   if (!foundText) {
-    if (out) out.textContent = `Versículo não encontrado na base rápida. Importe um JSON da Bíblia (botão acima) ou cole o texto abaixo.`;
+    if (out) out.textContent = `Versículo não encontrado na base rápida. Importe um JSON da Bíblia acima.`;
     return;
   }
-
   if (out) out.innerHTML = `<strong class="text-amber-300">${foundRef}:</strong> ${foundText}`;
   if (autoProject) {
     projState.mode = "bible";
@@ -685,7 +801,7 @@ function projToggleTimerRun() {
     if (btn) btn.textContent = "❚❚ Pausar";
     projTimerInterval = setInterval(() => {
       if (projTimerSeconds > 0) projTimerSeconds--;
-      else { projToggleTimerRun(); }
+      else projToggleTimerRun();
       projState.timerFormatted = projFormatTimer(projTimerSeconds);
       const el = document.getElementById("proj-timer-display");
       if (el) el.textContent = projState.timerFormatted;
@@ -725,30 +841,47 @@ function projSwitchExtraTab(tab) {
 // MONTAGEM DO DOM DA ABA 'PROJEÇÃO' + ATALHOS DE TECLADO
 // ============================================================================
 function ensureProjecaoDomAndNav() {
+  try { projReaperUrl = (localStorage.getItem("doxa_reaper_remote_url") || "http://127.0.0.1:8080").trim().replace(/\/+$/, ""); } catch (e) {}
   const mainEl = document.querySelector("main");
   if (mainEl && !document.getElementById("view-projecao")) {
     const sec = document.createElement("section");
     sec.id = "view-projecao";
     sec.className = "hidden space-y-3.5 pb-20";
     sec.innerHTML = `
-      <!-- TOPO DO OPERADOR -->
-      <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xl">
-        <div class="flex items-center gap-2.5">
-          <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 text-lg shrink-0">
-            <i class="fa-solid fa-tv"></i>
+      <!-- TOPO DO OPERADOR + PONTE REAPER -->
+      <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-3.5 space-y-3 shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 text-lg shrink-0">
+              <i class="fa-solid fa-tv"></i>
+            </div>
+            <div>
+              <h2 class="text-sm sm:text-base font-black text-white leading-tight">DOXA Projeção v1.1 — Telão + Bateria REAPER + Remote</h2>
+              <p class="text-[11px] text-slate-400">Atalhos: <strong>Espaço</strong> (Avançar) • <strong>S</strong> (Logo) • <strong>B</strong> (Preto) • <strong>E</strong> (Editar)</p>
+            </div>
           </div>
-          <div>
-            <h2 class="text-sm sm:text-base font-black text-white leading-tight">DOXA Projeção — Telão Ao Vivo & Áudio Reativo</h2>
-            <p class="text-[11px] text-slate-400">Atalhos: <strong>Espaço</strong> (Avançar) • <strong>S</strong> (Logo) • <strong>B</strong> (Preto) • <strong>E</strong> (Editar frase)</p>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="projOpenTelaoWindow()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex items-center gap-1.5 shadow">
+              <i class="fa-solid fa-display"></i><span>Abrir Telão (2ª Tela)</span>
+            </button>
+            <button type="button" onclick="projOpenObsWindow('retorno')" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold">🎤 Retorno</button>
+            <button type="button" onclick="projOpenObsWindow('obs')" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">📡 OBS</button>
           </div>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" onclick="projOpenTelaoWindow()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex items-center gap-1.5 shadow">
-            <i class="fa-solid fa-display"></i><span>Abrir Telão (2ª Tela)</span>
-          </button>
-          <button type="button" onclick="projOpenObsWindow('retorno')" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold">🎤 Retorno Palco</button>
-          <button type="button" onclick="projOpenObsWindow('obs')" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">📡 Faixa OBS</button>
-          <button type="button" id="proj-btn-reaper-sync" onclick="projToggleReaperSync()" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold">⚡ Seguir REAPER</button>
+
+        <!-- BARRA DIRETA DE CONEXÃO COM O REAPER -->
+        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
+          <span class="px-2.5 py-1.5 rounded-xl bg-black border border-amber-500/40 text-[11px] font-extrabold text-amber-300 flex items-center gap-1.5 shrink-0">
+            <span id="proj-reaper-dot" class="w-2.5 h-2.5 rounded-full bg-zinc-600 inline-block"></span>
+            <span id="proj-reaper-status">REAPER: Offline</span>
+          </span>
+          <input type="url" id="proj-reaper-url-inp" value="${projReaperUrl}" placeholder="http://127.0.0.1:8080 ou http://IP:8080" class="flex-1 min-w-[180px] px-3 py-1.5 bg-black border border-slate-700 rounded-xl text-xs text-white font-mono" />
+          <button type="button" onclick="projConnectReaperBridge()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">🔌 Conectar REAPER</button>
+          <button type="button" id="proj-btn-reaper-lyrics" onclick="projToggleReaperLyrics()" class="px-2.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">⚡ Letra REAPER: ON</button>
+        </div>
+
+        <div id="proj-reaper-mixed-warn" class="hidden p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-[11px] text-amber-200">
+          <strong class="text-amber-300">⚠️ Bloqueio HTTPS → HTTP no navegador:</strong> clique no ícone de <strong>Cadeado/Ajustes</strong> ao lado do endereço do site → <strong>Configurações do site</strong> → <strong>Conteúdo não seguro</strong> → <strong>Permitir</strong>, e clique em <strong>Conectar REAPER</strong>. Certifique-se também de rodar <code>DOXA_Playlist_Sync.lua (v3.4)</code> no REAPER.
         </div>
       </div>
 
@@ -790,7 +923,7 @@ function ensureProjecaoDomAndNav() {
           <div id="proj-slides-list" class="space-y-2 max-h-[500px] overflow-y-auto custom-scroll pr-1"></div>
         </div>
 
-        <!-- COLUNA 3: PRÉVIA AO VIVO + TEMAS + ÁUDIO REATIVO + BÍBLIA/PIX/TIMER -->
+        <!-- COLUNA 3: PRÉVIA AO VIVO + ÁUDIO REATIVO REAPER + TEMAS + BÍBLIA/PIX/TIMER -->
         <div class="lg:col-span-4 space-y-3.5">
 
           <!-- PRÉVIA AO VIVO DO TELÃO -->
@@ -808,15 +941,20 @@ function ensureProjecaoDomAndNav() {
               <div id="proj-mini-black" class="hidden absolute inset-0 bg-black flex items-center justify-center text-[10px] text-zinc-500 font-bold">TELA LIMPA (PRETO)</div>
             </div>
 
-            <!-- CONTROLES DE ÁUDIO REATIVO -->
+            <!-- CONTROLES DE ÁUDIO REATIVO (DIRETO DA TRACK DE BATERIA DO REAPER — ZERO CONFLITO!) -->
             <div class="bg-black border border-slate-800 rounded-xl p-2.5 space-y-2">
               <div class="flex items-center gap-1.5">
-                <button type="button" id="proj-btn-audio-react" onclick="projToggleAudioReactive()" class="px-3 py-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex-1">🎙️ Ligar Áudio da Banda</button>
-                <button type="button" id="proj-btn-explosion" onclick="projAudioExplosion=!projAudioExplosion;this.classList.toggle('bg-amber-500',projAudioExplosion);this.classList.toggle('text-black',projAudioExplosion);" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-amber-300" title="Aumenta a intensidade visual nos refrões">💥 Explosão</button>
+                <button type="button" id="proj-btn-audio-reaper" onclick="projToggleAudioReaper()" class="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex-1" title="Lê os picos de Kick, Snare e Bateria direto do REAPER sem usar microfone">🥁 Bateria REAPER: ON</button>
+                <button type="button" id="proj-btn-explosion" onclick="projAudioExplosion=!projAudioExplosion;this.classList.toggle('bg-amber-500',projAudioExplosion);this.classList.toggle('text-black',projAudioExplosion);projPushStateToReaperRemote();" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-amber-300" title="Aumenta a intensidade visual nos refrões">💥 Explosão</button>
+                <button type="button" id="proj-btn-audio-mic" onclick="projToggleMicAudioReactive()" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-bold" title="Opcional: usar microfone externo caso não esteja rodando o REAPER">🎙️ Mic</button>
+              </div>
+              <div class="flex items-center gap-2 text-[10px] text-slate-400 font-bold">
+                <span>Ganho Visual:</span>
+                <input type="range" min="0.5" max="2.5" step="0.1" value="1.25" oninput="projAudioSens=Number(this.value)" class="flex-1 h-1.5" />
               </div>
               <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-400 font-bold">
-                <div>Bumbo<div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div id="proj-vu-kick" class="h-full bg-amber-400" style="width:0%"></div></div></div>
-                <div>Caixa<div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div id="proj-vu-snare" class="h-full bg-white" style="width:0%"></div></div></div>
+                <div>Kick / Bumbo<div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div id="proj-vu-kick" class="h-full bg-amber-400 transition-all duration-75" style="width:0%"></div></div></div>
+                <div>Snare / Caixa<div class="h-1.5 bg-slate-800 rounded-full overflow-hidden mt-0.5"><div id="proj-vu-snare" class="h-full bg-white transition-all duration-75" style="width:0%"></div></div></div>
               </div>
             </div>
           </div>
@@ -851,7 +989,6 @@ function ensureProjecaoDomAndNav() {
               <button type="button" id="proj-extratab-pix" onclick="projSwitchExtraTab('pix')" class="doxa-chip flex-1 text-[11px] py-1">💳 Pix/Aviso</button>
             </div>
 
-            <!-- BÍBLIA -->
             <div id="proj-extra-bible" class="space-y-2">
               <div class="flex gap-1.5">
                 <input type="text" id="proj-bible-input" onkeydown="if(event.key==='Enter')projSearchAndProjectBible(true)" placeholder="Ex: jo 3 16  ou  sl 23 1" class="flex-1 px-2.5 py-1.5 bg-black border border-slate-700 rounded-xl text-xs text-white font-bold" />
@@ -867,7 +1004,6 @@ function ensureProjecaoDomAndNav() {
               </div>
             </div>
 
-            <!-- CRONÔMETRO -->
             <div id="proj-extra-timer" class="hidden space-y-2">
               <input type="text" id="proj-timer-label-inp" value="O CULTO COMEÇA EM" class="w-full px-2.5 py-1.5 bg-black border border-slate-700 rounded-xl text-xs text-white font-bold" />
               <div class="flex items-center justify-between bg-black border border-slate-800 rounded-xl px-3 py-2">
@@ -884,7 +1020,6 @@ function ensureProjecaoDomAndNav() {
               </div>
             </div>
 
-            <!-- PIX / AVISOS -->
             <div id="proj-extra-pix" class="hidden space-y-2">
               <input type="text" id="proj-pix-title-inp" value="CONTRIBUIÇÃO / PIX" placeholder="Título do aviso ou Pix" class="w-full px-2.5 py-1.5 bg-black border border-slate-700 rounded-xl text-xs text-white font-bold" />
               <input type="text" id="proj-pix-key-inp" placeholder="Chave Pix (gera QR Code automático)" class="w-full px-2.5 py-1.5 bg-black border border-slate-700 rounded-xl text-xs text-amber-300 font-mono" />
@@ -898,7 +1033,6 @@ function ensureProjecaoDomAndNav() {
     `;
     mainEl.appendChild(sec);
 
-    // Restaura Pix salvo
     try {
       const savedPix = JSON.parse(localStorage.getItem("doxa_proj_pix_cfg") || "null");
       if (savedPix) {
@@ -908,7 +1042,6 @@ function ensureProjecaoDomAndNav() {
       }
     } catch (e) {}
 
-    // Inicia preview canvas
     const miniCanvas = document.getElementById("proj-mini-canvas");
     if (miniCanvas && window.createDoxaThemeRenderer) {
       projPreviewRenderer = window.createDoxaThemeRenderer(miniCanvas);
@@ -918,7 +1051,6 @@ function ensureProjecaoDomAndNav() {
     projLoadImportedBibleFromDb();
   }
 
-  // Botão na barra desktop (2xl)
   const topRemote = document.getElementById("tab-remote") || document.getElementById("tab-vs");
   if (topRemote && !document.getElementById("tab-projecao")) {
     const b = document.createElement("button");
@@ -930,7 +1062,6 @@ function ensureProjecaoDomAndNav() {
     topRemote.insertAdjacentElement("afterend", b);
   }
 
-  // Botão no Menu Lateral (Drawer)
   const drawerRemote = document.getElementById("drawer-tab-remote") || document.getElementById("drawer-tab-vs");
   if (drawerRemote && !document.getElementById("drawer-tab-projecao")) {
     const db = document.createElement("button");
@@ -938,12 +1069,11 @@ function ensureProjecaoDomAndNav() {
     db.type = "button";
     db.onclick = () => { if (typeof closeSideDrawer === "function") closeSideDrawer(); switchTab("projecao"); };
     db.className = "w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800";
-    db.innerHTML = `<span class="flex items-center gap-3"><i class="fa-solid fa-tv w-5 text-center text-amber-400"></i><span>DOXA Projeção (Telão)</span></span><span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Novo</span>`;
+    db.innerHTML = `<span class="flex items-center gap-3"><i class="fa-solid fa-tv w-5 text-center text-amber-400"></i><span>DOXA Projeção (Telão)</span></span><span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">v1.1</span>`;
     drawerRemote.insertAdjacentElement("afterend", db);
   }
 }
 
-// Atalhos globais quando a aba Projeção está aberta
 document.addEventListener("keydown", (e) => {
   const v = document.getElementById("view-projecao");
   if (!v || v.classList.contains("hidden")) return;
@@ -980,6 +1110,10 @@ switchTab = function(tab) {
     document.getElementById("stage-pro-toolbar")?.classList.add("hidden");
     projPopulateRepertoriosSelect();
     projBroadcastState();
+    // Conecta automaticamente ao REAPER ao abrir a aba Projeção!
+    if (!projReaperPollTimer && projReaperUrl) {
+      projConnectReaperBridge();
+    }
     window.scrollTo({ top: 0 });
     return;
   }

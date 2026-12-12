@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.3)
+-- DOXA_Playlist_Sync.lua (v3.4)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -344,6 +344,99 @@ local function process_remote_commands()
   end
 end
 
+
+-- =========================================================================
+-- AUDIO REATIVO VIA REAPER (PICOS REAIS DE KICK, SNARE E BATERIA)
+-- Evita abrir microfone/driver no navegador (zero conflito com ASIO/WASAPI!)
+-- =========================================================================
+local drum_cache_proj = nil
+local drum_cache_count = -1
+local drum_kick_tracks = {}
+local drum_snare_tracks = {}
+local drum_bus_tracks = {}
+local last_drum_payload = ""
+
+local function rebuild_drum_track_cache()
+  local cur_proj = reaper.EnumProjects(-1, "")
+  local cnt = reaper.CountTracks(0)
+  if cur_proj == drum_cache_proj and cnt == drum_cache_count then return end
+
+  drum_cache_proj = cur_proj
+  drum_cache_count = cnt
+  drum_kick_tracks = {}
+  drum_snare_tracks = {}
+  drum_bus_tracks = {}
+
+  for i = 0, cnt - 1 do
+    local tr = reaper.GetTrack(0, i)
+    local _, tname = reaper.GetTrackName(tr)
+    local low = normalize_str(tname)
+
+    if low:find("kick") or low:find("bumbo") then
+      table.insert(drum_kick_tracks, tr)
+    elseif low:find("snare") or low:find("caixa") then
+      table.insert(drum_snare_tracks, tr)
+    elseif low:find("bateria") or low:find("drum") or low:find("other kit") or low:find("toms") or low:find("hi%-hat") or low:find("cymbal") or low:find("perc") then
+      table.insert(drum_bus_tracks, tr)
+    end
+  end
+end
+
+local function max_track_peak(track_list)
+  local m = 0.0
+  for i = 1, #track_list do
+    local tr = track_list[i]
+    if tr and reaper.ValidatePtr(tr, "MediaTrack*") then
+      local p0 = reaper.Track_GetPeakInfo(tr, 0) or 0.0
+      local p1 = reaper.Track_GetPeakInfo(tr, 1) or 0.0
+      local p = (p0 > p1) and p0 or p1
+      if p > m then m = p end
+    end
+  end
+  return m
+end
+
+local function update_drum_peaks()
+  local ps = reaper.GetPlayState()
+  if (ps & 1) == 0 then
+    if last_drum_payload ~= "0:0:0" then
+      reaper.SetExtState("DOXA_PLAYLIST", "DRUM_PEAKS", "0:0:0", false)
+      last_drum_payload = "0:0:0"
+    end
+    return
+  end
+
+  rebuild_drum_track_cache()
+
+  local kick = max_track_peak(drum_kick_tracks)
+  local snare = max_track_peak(drum_snare_tracks)
+  local bus = max_track_peak(drum_bus_tracks)
+
+  local master = reaper.GetMasterTrack(0)
+  local m_peak = 0.0
+  if master then
+    local mp0 = reaper.Track_GetPeakInfo(master, 0) or 0.0
+    local mp1 = reaper.Track_GetPeakInfo(master, 1) or 0.0
+    m_peak = (mp0 > mp1) and mp0 or mp1
+  end
+
+  -- Fallback se nao houver tracks separadas de Kick/Snare: usa a track BATERIA ou o Master
+  if #drum_kick_tracks == 0 then kick = (#drum_bus_tracks > 0) and bus or m_peak end
+  if #drum_snare_tracks == 0 then snare = (#drum_bus_tracks > 0) and (bus * 0.85) or (m_peak * 0.8) end
+  local energy = (bus > m_peak) and bus or m_peak
+
+  -- Curva musical suave (0.000 a 1.000)
+  kick = math.min(1.0, math.max(0.0, kick * 1.15))
+  snare = math.min(1.0, math.max(0.0, snare * 1.15))
+  energy = math.min(1.0, math.max(0.0, energy * 1.05))
+
+  local payload = string.format("%.3f:%.3f:%.3f", kick, snare, energy)
+  if payload ~= last_drum_payload then
+    reaper.SetExtState("DOXA_PLAYLIST", "DRUM_PEAKS", payload, false)
+    last_drum_payload = payload
+  end
+end
+
 local function loop()
   local tabs_payload, current_proj, current_fn = get_project_tabs()
   if tabs_payload ~= last_tabs_payload then
@@ -366,6 +459,7 @@ local function loop()
   end
 
   update_live_lyrics()
+  update_drum_peaks()
   process_remote_commands()
   process_fade_out()
   reaper.defer(loop)
@@ -384,6 +478,9 @@ reaper.atexit(function()
   reaper.DeleteExtState("DOXA_PLAYLIST", "LOOP_RGN", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "FADEOUT_STATE", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "DRUM_PEAKS", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "PROJ_CMD", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "PROJ_STATE", false)
   reaper.DeleteExtState("DOXA_STAGE_SYNC", "STATE", false)
 end)
 

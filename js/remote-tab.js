@@ -751,6 +751,23 @@ function ensureRemoteTabDomAndNav() {
           </div>
         </div>
 
+
+        <!-- 2B. CONTROLE RÁPIDO DO TELÃO (DOXA PROJEÇÃO) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 shadow-lg">
+          <div class="flex items-center justify-between cursor-pointer" onclick="rtabToggleCollapse('proj')">
+            <span class="text-xs font-black uppercase tracking-wider text-amber-300">Projeção / Telão (DOXA)</span>
+            <button type="button" id="rtab-colbtn-proj" onclick="event.stopPropagation();rtabToggleCollapse('proj')" class="w-7 h-7 rounded-lg bg-black border border-slate-700 text-amber-300 text-xs font-black">▾</button>
+          </div>
+          <div id="rtab-body-proj" class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':PREV'), false)" class="py-2 rounded-xl bg-black border border-slate-700 text-white text-xs font-bold">◀ Ant</button>
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':NEXT'), false)" class="py-2 rounded-xl bg-amber-500 text-black text-xs font-black">▶ Próx</button>
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':LOGO'), false)" class="py-2 rounded-xl bg-black border border-amber-500/40 text-amber-300 text-xs font-bold">S • Logo</button>
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':BLACK'), false)" class="py-2 rounded-xl bg-black border border-slate-700 text-slate-300 text-xs font-bold">B • Preto</button>
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':REAPER_LYRICS'), false)" class="py-2 rounded-xl bg-black border border-slate-700 text-amber-300 text-xs font-bold">⚡ REAPER</button>
+            <button type="button" onclick="rtabSendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(Date.now()+':EXPLOSION'), false)" class="py-2 rounded-xl bg-black border border-slate-700 text-amber-300 text-xs font-bold">💥 Explosão</button>
+          </div>
+        </div>
+
         <!-- 3. PLAYLIST (PROJETOS ABERTOS NO REAPER) -->
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 shadow-lg">
           <div class="flex items-center justify-between cursor-pointer" onclick="rtabToggleCollapse('playlist')">

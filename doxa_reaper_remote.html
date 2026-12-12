@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA Remote" />
-  <title>DOXA — Controle Remoto REAPER v2.6.1</title>
+  <title>DOXA — Controle Remoto REAPER v2.7</title>
   <style>
     :root {
       --bg: #000000;
@@ -350,7 +350,7 @@
       <div class="brand-badge">DX</div>
       <div>
         <div class="brand-title">DOXA REMOTE</div>
-        <div class="brand-sub">REAPER Live Control v2.6.1 • Black & Gold</div>
+        <div class="brand-sub">REAPER Live Control v2.7 • Black & Gold</div>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;">
@@ -424,6 +424,41 @@
             </div>
           </div>
           <div class="chord-viewer" id="remote-chord-viewer">Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt com o nome da música na pasta do projeto/Cifras ou toque em "📂 Abrir .TXT" / "📋 Colar Cifra".</div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- 1C. CONTROLE DO TELÃO (INTEGRAÇÃO COM DOXA PROJEÇÃO) -->
+    <section class="card" id="card-projecao" data-collapsible="projecao">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('projecao')">
+        <span class="card-title">Projeção / Telão (DOXA)</span>
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+          <span class="beat-display" id="rem-proj-live-badge" style="font-size:10px;">Aguardando Projeção</span>
+          <button class="collapse-btn" id="colbtn-projecao" onclick="toggleCardCollapse('projecao')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="font-size:12px;color:#e4e4e7;background:#050507;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 10px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="rem-proj-live-preview">
+          Abra a aba "Projeção" no DOXA do notebook (conectado ao REAPER) para comandar o Telão daqui.
+        </div>
+        <div class="transport-grid" style="margin-bottom:10px;">
+          <button class="btn" onclick="sendProjCmd('PREV')">◀ Frase Ant.</button>
+          <button class="btn btn-gold" onclick="sendProjCmd('NEXT')">▶ Próx. Frase</button>
+          <button class="btn" onclick="sendProjCmd('LOGO')">S • Logo</button>
+          <button class="btn" onclick="sendProjCmd('BLACK')">B • Preto</button>
+          <button class="btn" id="rem-proj-btn-reaper" onclick="sendProjCmd('REAPER_LYRICS')">⚡ Letra REAPER</button>
+          <button class="btn" id="rem-proj-btn-exp" onclick="sendProjCmd('EXPLOSION')">💥 Explosão</button>
+        </div>
+        <div class="region-pills">
+          <button class="region-pill" onclick="sendProjCmd('THEME:ouro_liquido')">Ouro Líquido</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:orbita')">Órbita</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:eclipse')">Eclipse</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:luzes_palco')">Luzes Palco</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:aurora_teal')">Aurora</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:neon_festa')">Festa</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:fogo_avivamento')">Fogo</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:cruz_calvario')">Calvário</button>
         </div>
       </div>
     </section>
@@ -1057,6 +1092,8 @@
             btnFade.className = 'btn ' + (isFading ? 'btn-active' : '');
             btnFade.textContent = isFading ? '↘ FADING (5s)...' : '↘ FADE OUT (5s)';
           }
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'PROJ_STATE') {
+          updateRemoteProjStateUi(decodeURIComponent(p[3] || ''));
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'CHORD_TXT') {
           const rawC = (p[3] || '').replace(/\\n/g, '\n');
           onReceiveLuaChordTxt(rawC);
@@ -1127,7 +1164,7 @@
 
     let pollTick = 0;
     function refreshAll() {
-      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT', { cache: 'no-store' })
+      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE', { cache: 'no-store' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(txt => { consecutivePollErrors = 0; try { parseReaperResponse(txt); } catch (e) { console.error(e); } })
         .catch(() => {
@@ -1143,7 +1180,7 @@
     function pollLoop() {
       pollTick++;
       const req = (pollTick % 5 === 1)
-        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT'
+        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE'
         : '/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE';
       fetch(req, { cache: 'no-store' })
         .then(r => {
@@ -1162,6 +1199,31 @@
           }
         })
         .finally(() => setTimeout(pollLoop, 250));
+    }
+
+
+    function sendProjCmd(cmd) {
+      const payload = Date.now() + ':' + cmd;
+      sendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(payload), false);
+      showMidiToast('📺 Telão: ' + cmd.replace('THEME:', 'Tema '));
+    }
+
+    function updateRemoteProjStateUi(rawVal) {
+      if (!rawVal) return;
+      const parts = String(rawVal).split('|');
+      const mode = (parts[0] || '').toUpperCase();
+      const followLyr = parts[2] === '1';
+      const isExp = parts[3] === '1';
+      const preview = parts.slice(4).join('|');
+
+      const badge = document.getElementById('rem-proj-live-badge');
+      const prevEl = document.getElementById('rem-proj-live-preview');
+      const bReaper = document.getElementById('rem-proj-btn-reaper');
+      const bExp = document.getElementById('rem-proj-btn-exp');
+      if (badge) badge.textContent = mode || 'CONECTADO';
+      if (prevEl && preview) prevEl.textContent = '📺 No Telão: ' + preview;
+      if (bReaper) bReaper.className = 'btn ' + (followLyr ? 'btn-active' : '');
+      if (bExp) bExp.className = 'btn ' + (isExp ? 'btn-active' : '');
     }
 
     function triggerFadeOut5s() {
@@ -1368,7 +1430,7 @@
     }
 
     function toggleCollapseAllCards() {
-      const keys = ['teleprompter', 'playlist', 'regions', 'quick', 'pads', 'mixer'];
+      const keys = ['teleprompter', 'projecao', 'playlist', 'regions', 'quick', 'pads', 'mixer'];
       const anyOpen = keys.some(k => !collapsedCards[k]);
       keys.forEach(k => {
         collapsedCards[k] = anyOpen;
