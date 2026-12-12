@@ -1,7 +1,9 @@
-const CACHE_NAME = "doxa-pwa-v6.2.1";
+const CACHE_NAME = "doxa-pwa-v6.3.0";
 const ASSETS = [
   "./",
   "./index.html",
+  "./telao.html",
+  "./obs.html",
   "./Logo.png",
   "./manifest.json",
   "./css/theme.css",
@@ -11,7 +13,9 @@ const ASSETS = [
   "./js/ensaio.js",
   "./js/celula.js",
   "./js/auditoria.js",
-  "./js/remote-tab.js"
+  "./js/remote-tab.js",
+  "./js/projecao-themes.js",
+  "./js/projecao.js"
 ];
 
 self.addEventListener("install", (e) => {

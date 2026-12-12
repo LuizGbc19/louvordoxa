@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DOXA Telão — Projeção Ao Vivo</title>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100vw; height: 100vh; overflow: hidden; background: #000000; color: #ffffff;
+      font-family: 'Montserrat', 'Inter', -apple-system, sans-serif;
+    }
+    body.hide-cursor { cursor: none; }
+    #bg-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; z-index: 1; display: block;
+    }
+    #bg-media-img, #bg-media-video {
+      position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; display: none;
+    }
+    #bg-dimmer {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.34); z-index: 3; pointer-events: none;
+      transition: background 0.4s ease;
+    }
+    #blackout-layer {
+      position: fixed; inset: 0; background: #000000; z-index: 30; opacity: 0; pointer-events: none;
+      transition: opacity 0.38s ease;
+    }
+    #blackout-layer.active { opacity: 1; }
+
+    #stage-layer {
+      position: fixed; inset: 0; z-index: 10;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 5vh 6vw; text-align: center;
+      transition: justify-content 0.3s ease;
+    }
+    #stage-layer.pos-bottom { justify-content: flex-end; padding-bottom: 9vh; }
+
+    .proj-anim {
+      opacity: 0; transform: translateY(16px) scale(0.985);
+      transition: opacity 0.38s cubic-bezier(.22,1,.36,1), transform 0.38s cubic-bezier(.22,1,.36,1);
+    }
+    .proj-anim.show {
+      opacity: 1; transform: translateY(0) scale(1);
+    }
+
+    #lyric-text {
+      font-size: clamp(32px, 5.4vw, 92px);
+      font-weight: 900; line-height: 1.22; letter-spacing: -0.01em;
+      color: #ffffff; white-space: pre-line; max-width: 92vw;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.85), 0 2px 6px rgba(0,0,0,0.9);
+      text-transform: none;
+    }
+    #lyric-text.uppercase-on { text-transform: uppercase; letter-spacing: 0.02em; }
+
+    #bible-ref {
+      margin-top: 2.8vh; font-size: clamp(18px, 2.3vw, 40px); font-weight: 800;
+      color: #e8c872; letter-spacing: 0.08em; text-transform: uppercase;
+      text-shadow: 0 2px 14px rgba(0,0,0,0.9); display: none;
+    }
+
+    #timer-box {
+      display: none; flex-direction: column; align-items: center; gap: 2vh;
+    }
+    #timer-label {
+      font-size: clamp(20px, 2.6vw, 44px); font-weight: 800; color: #e8c872;
+      text-transform: uppercase; letter-spacing: 0.14em;
+      text-shadow: 0 2px 16px rgba(0,0,0,0.9);
+    }
+    #timer-clock {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: clamp(72px, 14vw, 220px); font-weight: 900; color: #ffffff;
+      line-height: 1; letter-spacing: 0.04em;
+      text-shadow: 0 6px 35px rgba(0,0,0,0.95);
+    }
+
+    #pix-box {
+      display: none; flex-direction: column; align-items: center; gap: 2.2vh;
+      background: rgba(5, 5, 8, 0.78); backdrop-filter: blur(14px);
+      border: 2px solid rgba(232, 200, 114, 0.55); border-radius: 28px;
+      padding: 4vh 5vw; max-width: 82vw;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.85);
+    }
+    #pix-title { font-size: clamp(22px, 3vw, 48px); font-weight: 900; color: #e8c872; text-transform: uppercase; letter-spacing: 0.06em; }
+    #pix-qr-img { width: clamp(160px, 24vh, 280px); height: clamp(160px, 24vh, 280px); background: #ffffff; padding: 12px; border-radius: 18px; display: none; }
+    #pix-key { font-family: ui-monospace, monospace; font-size: clamp(20px, 2.8vw, 46px); font-weight: 900; color: #ffffff; word-break: break-all; }
+    #pix-msg { font-size: clamp(16px, 2vw, 32px); font-weight: 600; color: #d4d4d8; white-space: pre-line; }
+
+    #logo-box {
+      display: none; flex-direction: column; align-items: center; gap: 2.5vh;
+    }
+    #logo-img {
+      width: clamp(140px, 28vh, 320px); height: clamp(140px, 28vh, 320px);
+      object-fit: contain; filter: drop-shadow(0 8px 32px rgba(0,0,0,0.9));
+    }
+    #logo-sub {
+      font-size: clamp(18px, 2.2vw, 34px); font-weight: 800; color: #e8c872;
+      letter-spacing: 0.25em; text-transform: uppercase;
+      text-shadow: 0 2px 14px rgba(0,0,0,0.9);
+    }
+
+    #fs-hint {
+      position: fixed; bottom: 18px; right: 20px; z-index: 40;
+      background: rgba(0,0,0,0.72); border: 1px solid rgba(232,200,114,0.45);
+      color: #e8c872; font-size: 11px; font-weight: 800; padding: 7px 14px; border-radius: 999px;
+      cursor: pointer; transition: opacity 0.4s ease;
+    }
+    body.hide-cursor #fs-hint { opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="bg-canvas"></canvas>
+  <img id="bg-media-img" alt="" />
+  <video id="bg-media-video" autoplay loop muted playsinline></video>
+  <div id="bg-dimmer"></div>
+
+  <div id="stage-layer">
+    <div id="lyric-wrap" class="proj-anim show">
+      <div id="lyric-text"></div>
+      <div id="bible-ref"></div>
+    </div>
+
+    <div id="timer-box" class="proj-anim">
+      <div id="timer-label">O CULTO COMEÇA EM</div>
+      <div id="timer-clock">05:00</div>
+    </div>
+
+    <div id="pix-box" class="proj-anim">
+      <div id="pix-title">CONTRIBUIÇÃO / PIX</div>
+      <img id="pix-qr-img" alt="QR Code" />
+      <div id="pix-key"></div>
+      <div id="pix-msg"></div>
+    </div>
+
+    <div id="logo-box" class="proj-anim">
+      <img id="logo-img" src="./Logo.png" onerror="this.style.display='none'" alt="DOXA" />
+      <div id="logo-sub">DOXA • LOUVOR E ADORAÇÃO</div>
+    </div>
+  </div>
+
+  <div id="blackout-layer"></div>
+  <button id="fs-hint" onclick="toggleFullscreen()">⛶ Duplo clique ou tecla F para Tela Cheia</button>
+
+  <script src="./js/projecao-themes.js"></script>
+  <script>
+    const canvas = document.getElementById("bg-canvas");
+    const renderer = window.createDoxaThemeRenderer(canvas);
+    renderer.start();
+
+    let lastContentKey = "";
+    let cursorTimer = null;
+
+    function resetCursorTimer() {
+      document.body.classList.remove("hide-cursor");
+      clearTimeout(cursorTimer);
+      cursorTimer = setTimeout(() => document.body.classList.add("hide-cursor"), 2600);
+    }
+    window.addEventListener("mousemove", resetCursorTimer);
+    resetCursorTimer();
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+    window.addEventListener("dblclick", toggleFullscreen);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "f" || e.key === "F") toggleFullscreen();
+    });
+
+    function applyState(state) {
+      if (!state) return;
+
+      // 1. Tema ou Mídia customizada
+      if (state.themeId) renderer.setTheme(state.themeId);
+      const imgEl = document.getElementById("bg-media-img");
+      const vidEl = document.getElementById("bg-media-video");
+      if (state.customBgUrl && state.customBgType === "image") {
+        if (imgEl.src !== state.customBgUrl) imgEl.src = state.customBgUrl;
+        imgEl.style.display = "block";
+        vidEl.style.display = "none";
+      } else if (state.customBgUrl && state.customBgType === "video") {
+        if (vidEl.src !== state.customBgUrl) { vidEl.src = state.customBgUrl; vidEl.play().catch(() => {}); }
+        vidEl.style.display = "block";
+        imgEl.style.display = "none";
+      } else {
+        imgEl.style.display = "none";
+        vidEl.style.display = "none";
+      }
+
+      // 2. Posição e Estilo de Fonte
+      const stage = document.getElementById("stage-layer");
+      stage.classList.toggle("pos-bottom", state.position === "bottom");
+      const lyricEl = document.getElementById("lyric-text");
+      lyricEl.classList.toggle("uppercase-on", !!state.uppercase);
+      if (state.fontScale) {
+        const vw = (5.4 * Number(state.fontScale)).toFixed(2);
+        lyricEl.style.fontSize = `clamp(26px, ${vw}vw, 128px)`;
+      }
+
+      // 3. Blackout
+      const blackout = document.getElementById("blackout-layer");
+      blackout.classList.toggle("active", state.mode === "black");
+
+      // 4. Modos de Exibição
+      const lyricWrap = document.getElementById("lyric-wrap");
+      const bibleRef = document.getElementById("bible-ref");
+      const timerBox = document.getElementById("timer-box");
+      const pixBox = document.getElementById("pix-box");
+      const logoBox = document.getElementById("logo-box");
+
+      lyricWrap.style.display = (state.mode === "lyric" || state.mode === "bible") ? "block" : "none";
+      timerBox.style.display = (state.mode === "timer") ? "flex" : "none";
+      pixBox.style.display = (state.mode === "pix") ? "flex" : "none";
+      logoBox.style.display = (state.mode === "logo") ? "flex" : "none";
+
+      const contentKey = `${state.mode}|${state.text || ""}|${state.ref || ""}|${state.pixKey || ""}|${state.pixMsg || ""}`;
+
+      if (state.mode === "lyric" || state.mode === "bible") {
+        if (contentKey !== lastContentKey) {
+          lyricWrap.classList.remove("show");
+          requestAnimationFrame(() => {
+            lyricEl.textContent = state.text || "";
+            if (state.mode === "bible" && state.ref) {
+              bibleRef.textContent = state.ref;
+              bibleRef.style.display = "block";
+            } else {
+              bibleRef.style.display = "none";
+            }
+            requestAnimationFrame(() => lyricWrap.classList.add("show"));
+          });
+        }
+      } else if (state.mode === "timer") {
+        document.getElementById("timer-label").textContent = state.timerLabel || "O CULTO COMEÇA EM";
+        document.getElementById("timer-clock").textContent = state.timerFormatted || "00:00";
+        timerBox.classList.add("show");
+      } else if (state.mode === "pix") {
+        document.getElementById("pix-title").textContent = state.pixTitle || "CONTRIBUIÇÃO / AVISO";
+        document.getElementById("pix-key").textContent = state.pixKey || "";
+        document.getElementById("pix-msg").textContent = state.pixMsg || "";
+        const qrImg = document.getElementById("pix-qr-img");
+        if (state.pixQrUrl) {
+          qrImg.src = state.pixQrUrl;
+          qrImg.style.display = "block";
+        } else {
+          qrImg.style.display = "none";
+        }
+        pixBox.classList.add("show");
+      } else if (state.mode === "logo") {
+        document.getElementById("logo-sub").textContent = state.logoText || "DOXA • LOUVOR E ADORAÇÃO";
+        if (state.customLogoUrl) {
+          const li = document.getElementById("logo-img");
+          li.src = state.customLogoUrl;
+          li.style.display = "block";
+        }
+        logoBox.classList.add("show");
+      }
+
+      lastContentKey = contentKey;
+    }
+
+    // Comunicação em tempo real (BroadcastChannel + fallback localStorage)
+    const ch = ("BroadcastChannel" in window) ? new BroadcastChannel("doxa_projecao_v1") : null;
+    if (ch) {
+      ch.onmessage = (ev) => {
+        const msg = ev.data;
+        if (!msg) return;
+        if (msg.type === "AUDIO") renderer.setAudio(msg.payload);
+        else if (msg.type === "STATE") applyState(msg.payload);
+      };
+      ch.postMessage({ type: "REQUEST_STATE" });
+    }
+
+    window.addEventListener("storage", (ev) => {
+      if (ev.key === "doxa_proj_state_v1" && ev.newValue) {
+        try { applyState(JSON.parse(ev.newValue)); } catch (e) {}
+      }
+    });
+
+    try {
+      const saved = localStorage.getItem("doxa_proj_state_v1");
+      if (saved) applyState(JSON.parse(saved));
+    } catch (e) {}
+  </script>
+</body>
+</html>
