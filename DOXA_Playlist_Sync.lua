@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.4)
+-- DOXA_Playlist_Sync.lua (v3.5)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -196,7 +196,7 @@ local function update_live_lyrics()
   local payload = ""
   if lyrics_tr then
     local play_state = reaper.GetPlayState()
-    local pos = ((play_state & 1) == 1) and reaper.GetPlayPosition() or reaper.GetCursorPosition()
+    local pos = ((play_state & 1) == 1) and (reaper.GetPlayPosition() + 0.12) or reaper.GetCursorPosition()
     local item_cnt = reaper.CountTrackMediaItems(lyrics_tr)
     local cur_txt = ""
     local next_txt = ""

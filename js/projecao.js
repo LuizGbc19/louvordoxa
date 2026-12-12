@@ -4,16 +4,20 @@
 const PROJ_CHANNEL = ("BroadcastChannel" in window) ? new BroadcastChannel("doxa_projecao_v1") : null;
 
 let projState = {
-  mode: "logo",          // "lyric" | "bible" | "pix" | "timer" | "logo" | "black"
+  mode: "logo",          // "title" | "lyric" | "bible" | "pix" | "timer" | "logo" | "black"
   themeId: "ouro_liquido",
   customBgUrl: "",
   customBgType: "",      // "image" | "video"
   customLogoUrl: "",
+  hideLogoText: false,
   logoText: "DOXA • LOUVOR E ADORAÇÃO",
   position: "center",    // "center" | "bottom"
+  textStyle: "conferencia", // "conferencia" | "impacto" | "adoracao" | "minimal" | "doxa_gold"
+  textAnim: "blur",      // "blur" | "slide" | "zoom" | "instant"
   uppercase: false,
   fontScale: 1.0,
   songTitle: "",
+  songAuthor: "",
   text: "",
   nextText: "",
   ref: "",
@@ -110,6 +114,53 @@ function projPushStateToReaperRemote() {
   fetch(`${projReaperUrl}/_/SET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE/${encodeURIComponent(packed)}`, { cache: "no-store" }).catch(() => {});
 }
 
+
+function projHandleCustomLogoUpload(input) {
+  if (!input.files || !input.files[0]) return;
+  const f = input.files[0];
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const img = new Image();
+    img.onload = () => {
+      const maxDim = 680;
+      let w = img.width, h = img.height;
+      if (w > maxDim || h > maxDim) {
+        const ratio = Math.min(maxDim / w, maxDim / h);
+        w = Math.round(w * ratio); h = Math.round(h * ratio);
+      }
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      const dataUrl = c.toDataURL("image/png");
+      projState.customLogoUrl = dataUrl;
+      projState.mode = "logo";
+      try { localStorage.setItem("doxa_proj_custom_logo_v1", dataUrl); } catch (e) {}
+      projBroadcastState();
+      projRenderSlides();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(f);
+  input.value = "";
+}
+
+function projBuildSlidesWithCover(songTitle, songAuthor, rawSlides) {
+  const arr = [];
+  if (songTitle) {
+    arr.push({ type: "title", title: songTitle, author: (songAuthor && songAuthor !== "Autor não informado") ? songAuthor : "" });
+  }
+  (rawSlides || []).forEach(s => {
+    if (typeof s === "string") {
+      if (s.trim()) arr.push({ type: "lyric", text: s.trim() });
+    } else if (s && s.type === "title") {
+      // avoid duplicating cover
+    } else if (s && s.text) {
+      arr.push({ type: "lyric", text: String(s.text).trim() });
+    }
+  });
+  return arr;
+}
+
 function projBroadcastState() {
   const payload = Object.assign({}, projState);
   try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(payload)); } catch (e) {}
@@ -153,7 +204,17 @@ function projUpdateMiniPreview() {
     modePill.textContent = map[projState.mode] || "AO VIVO";
   }
 
-  if (projState.mode === "lyric" || projState.mode === "bible") {
+  const logoImgEl = document.getElementById("proj-mini-logo-img");
+  if (logoImgEl) logoImgEl.classList.add("hidden");
+  if (modePill && projState.mode === "title") modePill.textContent = "CAPA DA MÚSICA";
+
+  if (projState.mode === "title") {
+    txtEl.textContent = projState.songTitle || "";
+    if (refEl) {
+      refEl.textContent = projState.songAuthor || "";
+      refEl.classList.toggle("hidden", !projState.songAuthor);
+    }
+  } else if (projState.mode === "lyric" || projState.mode === "bible") {
     txtEl.textContent = projState.text || "";
     if (refEl) {
       refEl.textContent = (projState.mode === "bible" && projState.ref) ? projState.ref : "";
@@ -166,7 +227,9 @@ function projUpdateMiniPreview() {
     txtEl.textContent = `${projState.pixTitle}\n${projState.pixKey || projState.pixMsg}`;
     if (refEl) refEl.classList.add("hidden");
   } else if (projState.mode === "logo") {
-    txtEl.textContent = projState.logoText || "DOXA";
+    const srcLogo = projState.customLogoUrl || localStorage.getItem("doxa_proj_custom_logo_v1") || (typeof DOXA_LOGO_EMBEDDED_URI !== "undefined" ? DOXA_LOGO_EMBEDDED_URI : "");
+    if (logoImgEl && srcLogo) { logoImgEl.src = srcLogo; logoImgEl.classList.remove("hidden"); }
+    txtEl.textContent = projState.hideLogoText ? "" : (projState.logoText || "");
     if (refEl) refEl.classList.add("hidden");
   } else {
     txtEl.textContent = "";
@@ -429,36 +492,32 @@ async function projSelectSongFromQueue(idx) {
   projActiveSongIdx = idx;
   projSlideIdx = -1;
   projState.songTitle = item.musica;
+  projState.songAuthor = (item.autor && item.autor !== "Autor não informado") ? item.autor : "";
   projRenderQueue();
 
   const listEl = document.getElementById("proj-slides-list");
   if (listEl) listEl.innerHTML = `<div class="text-center py-8 text-xs text-amber-300"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Carregando letra de "${item.musica}"...</div>`;
 
   const key = normalizeSongKey(item.musica);
+  let rawLyrics = [];
 
   const savedProj = await dbGet("catalog", "projLyrics_" + key);
   if (savedProj && Array.isArray(savedProj) && savedProj.length > 0) {
-    projSlides = savedProj;
-    projRenderSlides();
-    return;
+    rawLyrics = savedProj;
+  } else {
+    const savedMidis = await dbGet("catalog", "midiAutomations");
+    if (savedMidis && savedMidis[key] && Array.isArray(savedMidis[key].slides) && savedMidis[key].slides.length > 0) {
+      rawLyrics = savedMidis[key].slides.map(s => String(s.text || "").trim()).filter(Boolean);
+    } else {
+      const info = getResolvedSongDetails(item);
+      const rawChordTxt = await extractAndCacheSongChordText(info);
+      if (rawChordTxt && rawChordTxt.trim()) {
+        rawLyrics = projExtractPureLyricsFromText(rawChordTxt);
+      }
+    }
   }
 
-  const savedMidis = await dbGet("catalog", "midiAutomations");
-  if (savedMidis && savedMidis[key] && Array.isArray(savedMidis[key].slides) && savedMidis[key].slides.length > 0) {
-    projSlides = savedMidis[key].slides.map(s => String(s.text || "").trim()).filter(Boolean);
-    projRenderSlides();
-    return;
-  }
-
-  const info = getResolvedSongDetails(item);
-  const rawChordTxt = await extractAndCacheSongChordText(info);
-  if (rawChordTxt && rawChordTxt.trim()) {
-    projSlides = projExtractPureLyricsFromText(rawChordTxt);
-    projRenderSlides();
-    return;
-  }
-
-  projSlides = [];
+  projSlides = projBuildSlidesWithCover(projState.songTitle, projState.songAuthor, rawLyrics);
   projRenderSlides();
 }
 
@@ -477,18 +536,20 @@ function projRenderSlides() {
     return;
   }
 
-  listEl.innerHTML = projSlides.map((txt, i) => {
-    const isLive = (i === projSlideIdx && projState.mode === "lyric");
+  listEl.innerHTML = projSlides.map((sl, i) => {
+    const isCover = (sl && typeof sl === "object" && sl.type === "title");
+    const displayTxt = isCover ? `${sl.title}${sl.author ? "\n" + sl.author : ""}` : (typeof sl === "string" ? sl : (sl.text || ""));
+    const isLive = (i === projSlideIdx && (projState.mode === "lyric" || projState.mode === "title"));
     const isNext = (i === projSlideIdx + 1 && projSlideIdx >= 0);
     return `
       <div id="proj-slide-card-${i}" onclick="projGoToSlide(${i})" class="p-3 rounded-xl border cursor-pointer transition flex items-start justify-between gap-3 ${isLive ? 'bg-amber-500/20 border-amber-400 ring-1 ring-amber-400' : (isNext ? 'bg-slate-900 border-amber-500/40' : 'bg-black border-slate-800 hover:border-slate-600')}">
         <div class="flex items-start gap-2.5 min-w-0 flex-1">
-          <span class="w-6 h-6 rounded-lg ${isLive ? 'bg-amber-400 text-black' : 'bg-slate-800 text-slate-300'} font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">${i + 1}</span>
-          <div class="text-xs sm:text-sm font-bold ${isLive ? 'text-white' : 'text-slate-200'} whitespace-pre-line leading-snug">${txt.replace(/</g, "&lt;")}</div>
+          <span class="px-1.5 min-w-[24px] h-6 rounded-lg ${isLive ? 'bg-amber-400 text-black' : (isCover ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-slate-800 text-slate-300')} font-black text-[10px] flex items-center justify-center shrink-0 mt-0.5">${isCover ? "CAPA" : (i + 1)}</span>
+          <div class="text-xs sm:text-sm font-bold ${isLive ? 'text-white' : 'text-slate-200'} whitespace-pre-line leading-snug">${displayTxt.replace(/</g, "&lt;")}</div>
         </div>
         <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
           ${isLive ? `<span class="text-[9px] px-2 py-0.5 rounded-full bg-amber-400 text-black font-black">NO TELÃO</span>` : (isNext ? `<span class="text-[9px] px-2 py-0.5 rounded-full bg-slate-800 text-amber-300 font-bold">PRÓXIMA</span>` : "")}
-          <button type="button" onclick="projEditSlide(${i})" class="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[10px]" title="Editar frase (E)">✏️</button>
+          ${!isCover ? `<button type="button" onclick="projEditSlide(${i})" class="w-7 h-7 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[10px]" title="Editar frase (E)">✏️</button>` : ""}
         </div>
       </div>`;
   }).join("");
@@ -496,13 +557,24 @@ function projRenderSlides() {
 
 function projGoToSlide(idx) {
   if (idx < 0 || idx >= projSlides.length) return;
-  // Ao avançar manualmente, pausa o modo automático de letra do REAPER para não sobrescrever
   if (projFollowReaperLyrics) projToggleReaperLyrics(false);
   projSlideIdx = idx;
-  projState.mode = "lyric";
-  projState.text = projSlides[idx];
-  projState.nextText = projSlides[idx + 1] || "";
-  projState.ref = "";
+  const sl = projSlides[idx];
+  const nxt = projSlides[idx + 1];
+  const nxtTxt = nxt ? (typeof nxt === "string" ? nxt : (nxt.text || nxt.title || "")) : "";
+  if (sl && typeof sl === "object" && sl.type === "title") {
+    projState.mode = "title";
+    projState.songTitle = sl.title || projState.songTitle;
+    projState.songAuthor = sl.author || "";
+    projState.text = sl.title || "";
+    projState.nextText = nxtTxt;
+    projState.ref = "";
+  } else {
+    projState.mode = "lyric";
+    projState.text = typeof sl === "string" ? sl : (sl.text || "");
+    projState.nextText = nxtTxt;
+    projState.ref = "";
+  }
   projBroadcastState();
   projRenderSlides();
   document.getElementById(`proj-slide-card-${idx}`)?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -528,37 +600,42 @@ function projToggleBlackout() {
 
 async function projEditSlide(idx) {
   const targetIdx = (typeof idx === "number") ? idx : Math.max(0, projSlideIdx);
-  if (!projSlides[targetIdx]) return;
-  const edited = prompt(`Corrigir frase ${targetIdx + 1} (atalho E):`, projSlides[targetIdx]);
+  const sl = projSlides[targetIdx];
+  if (!sl || sl.type === "title") return;
+  const cur = typeof sl === "string" ? sl : (sl.text || "");
+  const edited = prompt(`Corrigir frase ${targetIdx + 1} (atalho E):`, cur);
   if (edited === null) return;
-  projSlides[targetIdx] = edited.trim();
+  projSlides[targetIdx] = { type: "lyric", text: edited.trim() };
   if (projState.songTitle) {
-    await dbPut("catalog", "projLyrics_" + normalizeSongKey(projState.songTitle), projSlides);
+    const onlyLyrics = projSlides.filter(x => x.type !== "title").map(x => typeof x === "string" ? x : x.text);
+    await dbPut("catalog", "projLyrics_" + normalizeSongKey(projState.songTitle), onlyLyrics);
   }
   if (targetIdx === projSlideIdx && projState.mode === "lyric") {
-    projState.text = projSlides[targetIdx];
+    projState.text = edited.trim();
     projBroadcastState();
   }
   projRenderSlides();
 }
 
 async function projPasteLyricsModal() {
-  const curTxt = projSlides.join("\n\n");
-  const pasted = prompt("Cole a letra completa (separe blocos com linha em branco):", curTxt);
+  const onlyLyrics = projSlides.filter(x => x.type !== "title").map(x => typeof x === "string" ? x : x.text);
+  const pasted = prompt("Cole a letra completa (separe blocos com linha em branco):", onlyLyrics.join("\n\n"));
   if (pasted === null) return;
-  projSlides = projExtractPureLyricsFromText(pasted);
+  const parsed = projExtractPureLyricsFromText(pasted);
+  projSlides = projBuildSlidesWithCover(projState.songTitle, projState.songAuthor, parsed);
   projSlideIdx = -1;
   if (projState.songTitle) {
-    await dbPut("catalog", "projLyrics_" + normalizeSongKey(projState.songTitle), projSlides);
+    await dbPut("catalog", "projLyrics_" + normalizeSongKey(projState.songTitle), parsed);
   }
   projRenderSlides();
 }
 
 function projChangeLinesSplit(val) {
   projLinesPerSlide = parseInt(val, 10) || 2;
-  if (projSlides.length > 0) {
-    const joined = projSlides.join("\n\n");
-    projSlides = projExtractPureLyricsFromText(joined);
+  const onlyLyrics = projSlides.filter(x => x.type !== "title").map(x => typeof x === "string" ? x : x.text);
+  if (onlyLyrics.length > 0) {
+    const parsed = projExtractPureLyricsFromText(onlyLyrics.join("\n\n"));
+    projSlides = projBuildSlidesWithCover(projState.songTitle, projState.songAuthor, parsed);
     projSlideIdx = -1;
     projRenderSlides();
   }
@@ -935,6 +1012,7 @@ function ensureProjecaoDomAndNav() {
             <div class="relative w-full aspect-video rounded-xl overflow-hidden border border-amber-500/40 bg-black">
               <canvas id="proj-mini-canvas" class="w-full h-full block"></canvas>
               <div class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
+                <img id="proj-mini-logo-img" class="hidden max-h-[55%] max-w-[65%] object-contain mb-1 drop-shadow" alt="Logo" />
                 <div id="proj-mini-text" class="text-sm sm:text-base font-black text-white drop-shadow whitespace-pre-line leading-snug">DOXA • LOUVOR E ADORAÇÃO</div>
                 <div id="proj-mini-ref" class="hidden text-[10px] font-extrabold text-amber-300 uppercase mt-1"></div>
               </div>
@@ -969,7 +1047,22 @@ function ensureProjecaoDomAndNav() {
               </label>
             </div>
             <div id="proj-themes-grid" class="grid grid-cols-2 gap-1.5"></div>
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800 text-[11px]">
+            <div class="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-slate-800 text-[11px]">
+              <select onchange="projState.textStyle=this.value;projBroadcastState();" class="px-2 py-1 bg-black border border-slate-700 rounded-lg text-amber-300 font-bold" title="Estilo da Letra">
+                <option value="conferencia" selected>Estilo: Conferência</option>
+                <option value="impacto">Estilo: Impacto LED</option>
+                <option value="adoracao">Estilo: Adoração Serif</option>
+                <option value="minimal">Estilo: Minimalista</option>
+                <option value="doxa_gold">Estilo: DOXA Gold</option>
+              </select>
+              <select onchange="projState.textAnim=this.value;projBroadcastState();" class="px-2 py-1 bg-black border border-slate-700 rounded-lg text-white font-bold" title="Animação de Entrada">
+                <option value="blur" selected>Anim: Glow / Blur</option>
+                <option value="slide">Anim: Subir Suave</option>
+                <option value="zoom">Anim: Zoom Cinema</option>
+                <option value="instant">Anim: Instantâneo (0ms)</option>
+              </select>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
               <div class="flex items-center gap-1.5">
                 <span class="text-slate-400 font-bold">Fonte:</span>
                 <input type="range" min="0.7" max="1.45" step="0.05" value="1" oninput="projState.fontScale=Number(this.value);projBroadcastState();" class="w-20" />
@@ -978,6 +1071,15 @@ function ensureProjecaoDomAndNav() {
                 <input type="checkbox" onchange="projState.uppercase=this.checked;projBroadcastState();" /><span>CAIXA ALTA</span>
               </label>
               <button type="button" onclick="projState.position=projState.position==='center'?'bottom':'center';this.textContent=projState.position==='center'?'Pos: Centro':'Pos: Baixo';projBroadcastState();" class="px-2 py-0.5 rounded bg-black border border-slate-700 text-amber-300 font-bold">Pos: Centro</button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800 text-[11px]">
+              <label class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold cursor-pointer">
+                🖼️ Carregar Logo
+                <input type="file" accept="image/*" class="hidden" onchange="projHandleCustomLogoUpload(this)" />
+              </label>
+              <label class="flex items-center gap-1 text-slate-300 font-bold cursor-pointer">
+                <input type="checkbox" onchange="projState.hideLogoText=this.checked;projBroadcastState();" /><span>Só a imagem (sem texto)</span>
+              </label>
             </div>
           </div>
 
@@ -1044,7 +1146,7 @@ function ensureProjecaoDomAndNav() {
 
     const miniCanvas = document.getElementById("proj-mini-canvas");
     if (miniCanvas && window.createDoxaThemeRenderer) {
-      projPreviewRenderer = window.createDoxaThemeRenderer(miniCanvas);
+      projPreviewRenderer = window.createDoxaThemeRenderer(miniCanvas, { maxWidth: 480, fps: 24 });
       projPreviewRenderer.start();
     }
     projRenderThemesGrid();

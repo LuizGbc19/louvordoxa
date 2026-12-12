@@ -1,6 +1,7 @@
 // ============================================================================
-// DOXA PROJEÇÃO v1.2 — MOTOR DE TEMAS ANIMADOS 60FPS + ÁUDIO REATIVO (CANVAS)
-// 14 Temas (incluindo Natal & Ano Novo) com brilho normalizado entre Prévia e Telão.
+// DOXA PROJEÇÃO v1.3 — MOTOR DE TEMAS ANIMADOS ULTRA-LEVE + ÁUDIO REATIVO
+// Resolução interna limitada (GPU upscale suave) + proporções normalizadas:
+// 4x a 9x mais leve no notebook e 100% idêntico entre Prévia e Telão!
 // ============================================================================
 (function(global) {
   const DOXA_PROJ_THEMES = [
@@ -20,36 +21,37 @@
     { id: "ano_novo_luz",    nome: "Ano Novo (Novo Tempo)",cat:"Ano Novo",   preview: "linear-gradient(135deg,#120d05,#6e4e10,#fde68a)" }
   ];
 
-  function createThemeRenderer(canvas) {
-    const ctx = canvas.getContext("2d");
+  function createThemeRenderer(canvas, opts) {
+    const cfg = Object.assign({ maxWidth: 854, fps: 40 }, opts || {});
+    const ctx = canvas.getContext("2d", { alpha: false });
     let themeId = "ouro_liquido";
     let animId = null;
     let startMs = performance.now();
+    let lastDrawMs = 0;
+    const minFrameMs = 1000 / Math.max(15, cfg.fps);
     let audio = { kick: 0, snare: 0, energy: 0, explosion: false };
     let smoothKick = 0, smoothSnare = 0, smoothEnergy = 0;
 
-    // Partículas reutilizáveis (poeira dourada / neve / faíscas)
-    const particles = Array.from({ length: 95 }, () => ({
+    // 55 partículas leves com tamanhos proporcionais à altura (idêntico na prévia e no telão!)
+    const particles = Array.from({ length: 55 }, () => ({
       x: Math.random(),
       y: Math.random(),
       vx: (Math.random() - 0.5) * 0.0008,
       vy: -0.0004 - Math.random() * 0.0014,
-      r: 1.0 + Math.random() * 2.8,
-      a: 0.35 + Math.random() * 0.65,
+      r: 0.0022 + Math.random() * 0.0046,
+      a: 0.38 + Math.random() * 0.62,
       phase: Math.random() * Math.PI * 2
     }));
 
-    // Bokeh natalino
-    const bokeh = Array.from({ length: 24 }, () => ({
+    const bokeh = Array.from({ length: 18 }, () => ({
       x: Math.random(),
       y: Math.random(),
-      r: 22 + Math.random() * 58,
+      r: 0.04 + Math.random() * 0.095,
       vx: (Math.random() - 0.5) * 0.00025,
       vy: (Math.random() - 0.5) * 0.0002,
       phase: Math.random() * Math.PI * 2
     }));
 
-    // Fogos de Ano Novo
     const bursts = Array.from({ length: 5 }, (_, i) => ({
       cx: 0.16 + i * 0.17,
       cy: 0.22 + (i % 3) * 0.15,
@@ -59,12 +61,14 @@
     }));
 
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      const w = canvas.clientWidth || window.innerWidth || 1280;
-      const h = canvas.clientHeight || window.innerHeight || 720;
-      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
+      const cw = canvas.clientWidth || window.innerWidth || 1280;
+      const ch = canvas.clientHeight || window.innerHeight || 720;
+      const aspect = cw / Math.max(1, ch);
+      const targetW = Math.min(cfg.maxWidth, Math.max(320, Math.round(cw)));
+      const targetH = Math.max(180, Math.round(targetW / aspect));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
       }
     }
 
@@ -78,22 +82,29 @@
         if (p.x < -0.02) p.x = 1.02;
         if (p.x > 1.02) p.x = -0.02;
         const tw = 0.5 + 0.5 * Math.sin(t * 2.4 + p.phase);
+        const rad = Math.max(1.0, p.r * h * (0.85 + brightness * 0.3));
         ctx.beginPath();
-        ctx.arc(p.x * w, p.y * h, p.r * (0.85 + brightness * 0.35), 0, Math.PI * 2);
+        ctx.arc(p.x * w, p.y * h, rad, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${rgb}, ${Math.min(0.95, p.a * tw * brightness)})`;
         ctx.fill();
       }
     }
 
     function drawFrame(now) {
+      animId = requestAnimationFrame(drawFrame);
+      if (document.hidden) return;
+      if (now - lastDrawMs < minFrameMs) return;
+      lastDrawMs = now;
+
       resize();
       const w = canvas.width, h = canvas.height;
+      const u = h / 540; // Unidade proporcional: garante 100% de igualdade visual entre prévia e telão!
       const t = (now - startMs) * 0.001;
 
       const mult = audio.explosion ? 1.85 : 1.0;
-      smoothKick += ((audio.kick * mult) - smoothKick) * 0.24;
-      smoothSnare += ((audio.snare * mult) - smoothSnare) * 0.28;
-      smoothEnergy += ((audio.energy * mult) - smoothEnergy) * 0.14;
+      smoothKick += ((audio.kick * mult) - smoothKick) * 0.28;
+      smoothSnare += ((audio.snare * mult) - smoothSnare) * 0.30;
+      smoothEnergy += ((audio.energy * mult) - smoothEnergy) * 0.16;
 
       const k = Math.min(1.6, smoothKick);
       const s = Math.min(1.6, smoothSnare);
@@ -109,20 +120,21 @@
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
-        for (let i = 0; i < 6; i++) {
+        for (let i = 0; i < 5; i++) {
           ctx.beginPath();
-          const baseY = h * (0.16 + i * 0.14);
+          const baseY = h * (0.18 + i * 0.16);
           ctx.moveTo(0, h);
-          for (let x = 0; x <= w; x += Math.max(18, w / 48)) {
+          const stepX = Math.max(20, w / 28);
+          for (let x = 0; x <= w + stepX; x += stepX) {
             const nx = x / w;
-            const wave = Math.sin(nx * 5.2 + t * (0.55 + i * 0.12) + i) * (30 + k * 48)
-                       + Math.cos(nx * 9.0 - t * 0.4 + i * 1.4) * (15 + s * 24);
+            const wave = Math.sin(nx * 5.2 + t * (0.55 + i * 0.12) + i) * (24 + k * 38) * u
+                       + Math.cos(nx * 9.0 - t * 0.4 + i * 1.4) * (12 + s * 18) * u;
             ctx.lineTo(x, baseY + wave);
           }
           ctx.lineTo(w, h);
           ctx.closePath();
-          const g = ctx.createLinearGradient(0, baseY - 70, 0, baseY + 160);
-          const alpha = 0.16 + (i % 2) * 0.08 + k * 0.10;
+          const g = ctx.createLinearGradient(0, baseY - 55 * u, 0, baseY + 130 * u);
+          const alpha = 0.17 + (i % 2) * 0.08 + k * 0.10;
           g.addColorStop(0, `rgba(245, 212, 122, ${alpha})`);
           g.addColorStop(0.5, `rgba(201, 164, 73, ${alpha * 0.55})`);
           g.addColorStop(1, "rgba(0,0,0,0)");
@@ -135,7 +147,7 @@
         ctx.fillStyle = "#080812";
         ctx.fillRect(0, 0, w, h);
         const cx = w * 0.5, cy = h * 0.5;
-        const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.68);
+        const glow = ctx.createRadialGradient(cx, cy, 8 * u, cx, cy, Math.max(w, h) * 0.68);
         glow.addColorStop(0, `rgba(245, 212, 122, ${0.34 + k * 0.25})`);
         glow.addColorStop(0.45, `rgba(180, 138, 46, ${0.15 + e * 0.12})`);
         glow.addColorStop(1, "rgba(0,0,0,0)");
@@ -151,7 +163,7 @@
           ctx.beginPath();
           ctx.arc(0, 0, maxR * (i / 5) * (1 + k * 0.08), 0, Math.PI * 2);
           ctx.strokeStyle = `rgba(245, 212, 122, ${0.22 + (i === 3 ? 0.22 : 0) + s * 0.24})`;
-          ctx.lineWidth = (2 + k * 2.8);
+          ctx.lineWidth = (2 + k * 2.5) * u;
           ctx.stroke();
           ctx.restore();
         }
@@ -175,7 +187,7 @@
         ctx.arc(cx, cy, baseR, 0, Math.PI * 2);
         ctx.fillStyle = "#060609";
         ctx.fill();
-        ctx.lineWidth = 3 + s * 4;
+        ctx.lineWidth = (2.6 + s * 3.5) * u;
         ctx.strokeStyle = `rgba(255, 236, 178, ${0.78 + s * 0.22})`;
         ctx.stroke();
         drawDust(w, h, t, "245,212,122", 0.65, 0.7);
@@ -193,7 +205,7 @@
           const bx = w * (0.12 + (i / (beamCount - 1)) * 0.76);
           const angle = Math.sin(t * (0.45 + i * 0.11) + i * 1.3) * 0.38;
           ctx.save();
-          ctx.translate(bx, -20);
+          ctx.translate(bx, -15 * u);
           ctx.rotate(angle);
           const grad = ctx.createLinearGradient(0, 0, 0, h * 1.15);
           const col = (i % 2 === 0) ? "45, 212, 191" : "245, 212, 122";
@@ -202,8 +214,8 @@
           grad.addColorStop(1, "rgba(0,0,0,0)");
           ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.moveTo(-22, 0);
-          ctx.lineTo(22, 0);
+          ctx.moveTo(-18 * u, 0);
+          ctx.lineTo(18 * u, 0);
           ctx.lineTo(w * (0.15 + k * 0.05), h * 1.15);
           ctx.lineTo(-w * (0.15 + k * 0.05), h * 1.15);
           ctx.closePath();
@@ -216,19 +228,20 @@
         ctx.fillStyle = "#041422";
         ctx.fillRect(0, 0, w, h);
         const colors = ["16,185,129", "6,182,212", "59,130,246", "245,212,122"];
+        const stepX = Math.max(20, w / 26);
         for (let i = 0; i < 4; i++) {
           ctx.beginPath();
           const y0 = h * (0.22 + i * 0.16);
           ctx.moveTo(0, y0);
-          for (let x = 0; x <= w; x += Math.max(20, w / 40)) {
+          for (let x = 0; x <= w + stepX; x += stepX) {
             const nx = x / w;
-            const y = y0 + Math.sin(nx * 4.5 + t * (0.4 + i * 0.15) + i * 2) * (58 + k * 60);
+            const y = y0 + Math.sin(nx * 4.5 + t * (0.4 + i * 0.15) + i * 2) * (46 + k * 48) * u;
             ctx.lineTo(x, y);
           }
           ctx.lineTo(w, h);
           ctx.lineTo(0, h);
           ctx.closePath();
-          const g = ctx.createLinearGradient(0, y0 - 80, 0, h);
+          const g = ctx.createLinearGradient(0, y0 - 65 * u, 0, h);
           g.addColorStop(0, `rgba(${colors[i]}, ${0.26 + e * 0.14})`);
           g.addColorStop(0.6, `rgba(${colors[i]}, 0.06)`);
           g.addColorStop(1, "rgba(0,0,0,0)");
@@ -246,20 +259,20 @@
         ctx.fillRect(0, 0, w, h);
 
         const cx = w * 0.5, cy = h * 0.5;
-        const pulse = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * (0.48 + k * 0.25));
+        const pulse = ctx.createRadialGradient(cx, cy, 8 * u, cx, cy, Math.max(w, h) * (0.48 + k * 0.25));
         pulse.addColorStop(0, `rgba(245, 158, 11, ${0.34 + k * 0.35})`);
         pulse.addColorStop(0.5, `rgba(168, 85, 247, ${0.26 + s * 0.25})`);
         pulse.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = pulse;
         ctx.fillRect(0, 0, w, h);
 
-        const bars = 28;
+        const bars = 24;
         const bw = w / bars;
         for (let i = 0; i < bars; i++) {
           const wave = (Math.sin(t * 3.5 + i * 0.45) * 0.5 + 0.5);
           const bh = h * (0.10 + wave * (0.16 + k * 0.34 + s * 0.16));
           ctx.fillStyle = (i % 2 === 0) ? `rgba(245,158,11,${0.24 + s * 0.2})` : `rgba(192,132,252,${0.24 + k * 0.2})`;
-          ctx.fillRect(i * bw + 3, h - bh, bw - 6, bh);
+          ctx.fillRect(i * bw + 2 * u, h - bh, bw - 4 * u, bh);
         }
         drawDust(w, h, t, "251,191,36", 1.15 + s, 1.8 + k * 2.2);
 
@@ -271,7 +284,7 @@
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
-        const glow = ctx.createRadialGradient(w * 0.5, h * 0.95, 10, w * 0.5, h * 0.85, Math.max(w, h) * (0.72 + k * 0.2));
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.95, 8 * u, w * 0.5, h * 0.85, Math.max(w, h) * (0.72 + k * 0.2));
         glow.addColorStop(0, `rgba(251, 146, 60, ${0.55 + k * 0.32})`);
         glow.addColorStop(0.45, `rgba(220, 38, 38, ${0.28 + s * 0.18})`);
         glow.addColorStop(1, "rgba(0,0,0,0)");
@@ -287,7 +300,7 @@
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
-        const neb = ctx.createRadialGradient(w * 0.35, h * 0.35, 10, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+        const neb = ctx.createRadialGradient(w * 0.35, h * 0.35, 8 * u, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
         neb.addColorStop(0, `rgba(56, 189, 248, ${0.26 + e * 0.16})`);
         neb.addColorStop(0.5, `rgba(99, 102, 241, ${0.18 + k * 0.12})`);
         neb.addColorStop(1, "rgba(0,0,0,0)");
@@ -303,15 +316,16 @@
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, w, h);
 
+        const stepX = Math.max(20, w / 28);
         for (let i = 0; i < 4; i++) {
           ctx.beginPath();
           const y0 = h * (0.28 + i * 0.15);
-          for (let x = 0; x <= w; x += Math.max(20, w / 42)) {
-            const y = y0 + Math.sin((x / w) * 4 + t * 0.45 + i * 1.1) * (26 + k * 36);
+          for (let x = 0; x <= w + stepX; x += stepX) {
+            const y = y0 + Math.sin((x / w) * 4 + t * 0.45 + i * 1.1) * (22 + k * 30) * u;
             if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
           }
           ctx.strokeStyle = `rgba(228, 228, 231, ${0.18 + s * 0.18})`;
-          ctx.lineWidth = 2 + k * 2.2;
+          ctx.lineWidth = (1.8 + k * 2.0) * u;
           ctx.stroke();
         }
         drawDust(w, h, t, "228,228,231", 0.55, 0.45);
@@ -325,7 +339,7 @@
         ctx.fillRect(0, 0, w, h);
 
         const cx = w * 0.5, cy = h * 0.44;
-        const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.min(w, h) * (0.58 + k * 0.15));
+        const glow = ctx.createRadialGradient(cx, cy, 8 * u, cx, cy, Math.min(w, h) * (0.58 + k * 0.15));
         glow.addColorStop(0, `rgba(245, 212, 122, ${0.44 + s * 0.22})`);
         glow.addColorStop(0.45, `rgba(196, 138, 42, ${0.20 + k * 0.12})`);
         glow.addColorStop(1, "rgba(0,0,0,0)");
@@ -334,14 +348,13 @@
 
         const crossH = Math.min(w, h) * 0.56;
         const crossW = crossH * 0.56;
-        const thick = Math.max(12, crossH * 0.085);
+        const thick = Math.max(8 * u, crossH * 0.085);
         ctx.fillStyle = `rgba(245, 212, 122, ${0.22 + s * 0.12})`;
         ctx.fillRect(cx - thick * 0.5, cy - crossH * 0.36, thick, crossH);
         ctx.fillRect(cx - crossW * 0.5, cy - crossH * 0.12, crossW, thick);
         drawDust(w, h, t, "245,212,122", 0.8, 0.9);
 
       } else if (themeId === "natal_ouro") {
-        // NATAL — ESTRELA DE BELÉM (AZUL REAL & OURO + NEVE SUAVE)
         const bg = ctx.createLinearGradient(0, 0, 0, h);
         bg.addColorStop(0, "#06112b");
         bg.addColorStop(0.55, "#112b5c");
@@ -350,7 +363,7 @@
         ctx.fillRect(0, 0, w, h);
 
         const sx = w * 0.5, sy = h * 0.22;
-        const starGlow = ctx.createRadialGradient(sx, sy, 6, sx, sy, Math.min(w, h) * (0.62 + k * 0.18));
+        const starGlow = ctx.createRadialGradient(sx, sy, 5 * u, sx, sy, Math.min(w, h) * (0.62 + k * 0.18));
         starGlow.addColorStop(0, `rgba(255, 250, 224, ${0.88 + s * 0.12})`);
         starGlow.addColorStop(0.18, `rgba(245, 210, 118, ${0.48 + k * 0.2})`);
         starGlow.addColorStop(0.55, `rgba(180, 134, 42, ${0.14 + e * 0.1})`);
@@ -358,7 +371,6 @@
         ctx.fillStyle = starGlow;
         ctx.fillRect(0, 0, w, h);
 
-        // Raios da Estrela de Belém
         ctx.save();
         ctx.translate(sx, sy);
         for (let r = 0; r < 8; r++) {
@@ -369,9 +381,9 @@
           rg.addColorStop(1, "rgba(245, 210, 118, 0)");
           ctx.fillStyle = rg;
           ctx.beginPath();
-          ctx.moveTo(0, -3.5);
+          ctx.moveTo(0, -3 * u);
           ctx.lineTo(len, 0);
-          ctx.lineTo(0, 3.5);
+          ctx.lineTo(0, 3 * u);
           ctx.closePath();
           ctx.fill();
         }
@@ -379,7 +391,6 @@
         drawDust(w, h, t, "255,250,235", 0.9 + s * 0.4, 0.75, true);
 
       } else if (themeId === "natal_vermelho") {
-        // NATAL — NOITE DE PAZ (VERMELHO NATALINO & BOKEH DOURADO)
         const bg = ctx.createLinearGradient(0, 0, w, h);
         bg.addColorStop(0, "#24050b");
         bg.addColorStop(0.5, "#5c111b");
@@ -392,7 +403,7 @@
           if (b.x < -0.1) b.x = 1.1; if (b.x > 1.1) b.x = -0.1;
           if (b.y < -0.1) b.y = 1.1; if (b.y > 1.1) b.y = -0.1;
           const pulse = 0.55 + 0.45 * Math.sin(t * 1.4 + b.phase);
-          const rad = b.r * (1 + k * 0.25);
+          const rad = b.r * h * (1 + k * 0.22);
           const g = ctx.createRadialGradient(b.x * w, b.y * h, 2, b.x * w, b.y * h, rad);
           g.addColorStop(0, `rgba(253, 224, 130, ${0.32 * pulse + s * 0.14})`);
           g.addColorStop(0.6, `rgba(234, 179, 8, ${0.12 * pulse})`);
@@ -405,7 +416,6 @@
         drawDust(w, h, t, "255,244,214", 0.85, 0.65, true);
 
       } else if (themeId === "ano_novo_fogos") {
-        // ANO NOVO — FOGOS DOURADOS (PRETO & OURO COM EXPLOSÕES REATIVAS)
         const bg = ctx.createLinearGradient(0, 0, 0, h);
         bg.addColorStop(0, "#070814");
         bg.addColorStop(0.6, "#1a1408");
@@ -428,13 +438,13 @@
           ctx.arc(x0, y0, rad * 1.1, 0, Math.PI * 2);
           ctx.fill();
 
-          const sparks = 20;
+          const sparks = 16;
           for (let j = 0; j < sparks; j++) {
             const ang = (j / sparks) * Math.PI * 2;
             const px = x0 + Math.cos(ang) * rad;
-            const py = y0 + Math.sin(ang) * rad + cycle * cycle * 24;
+            const py = y0 + Math.sin(ang) * rad + cycle * cycle * 20 * u;
             ctx.beginPath();
-            ctx.arc(px, py, 2.2 + s * 2, 0, Math.PI * 2);
+            ctx.arc(px, py, (2.0 + s * 1.8) * u, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(${b.hue}, ${alpha * 0.95})`;
             ctx.fill();
           }
@@ -442,7 +452,6 @@
         drawDust(w, h, t, "253,224,71", 1.0 + s * 0.8, 1.3 + k * 1.5, false);
 
       } else if (themeId === "ano_novo_luz") {
-        // ANO NOVO — NOVO TEMPO (RAIOS DOURADOS DE AMANHECER + BRILHOS)
         const bg = ctx.createLinearGradient(0, 0, 0, h);
         bg.addColorStop(0, "#120e06");
         bg.addColorStop(0.55, "#3b2a09");
@@ -451,7 +460,7 @@
         ctx.fillRect(0, 0, w, h);
 
         const cx = w * 0.5, cy = h * 0.78;
-        const sun = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(w, h) * (0.78 + k * 0.16));
+        const sun = ctx.createRadialGradient(cx, cy, 10 * u, cx, cy, Math.max(w, h) * (0.78 + k * 0.16));
         sun.addColorStop(0, `rgba(255, 250, 224, ${0.72 + s * 0.2})`);
         sun.addColorStop(0.32, `rgba(245, 200, 86, ${0.38 + k * 0.2})`);
         sun.addColorStop(0.7, `rgba(161, 114, 24, ${0.14 + e * 0.1})`);
@@ -461,8 +470,8 @@
 
         ctx.save();
         ctx.translate(cx, cy);
-        for (let i = 0; i < 12; i++) {
-          const ang = (i / 12) * Math.PI * 2 + t * 0.08;
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2 + t * 0.08;
           ctx.save();
           ctx.rotate(ang);
           const rg = ctx.createLinearGradient(0, 0, Math.max(w, h) * 0.8, 0);
@@ -471,8 +480,8 @@
           ctx.fillStyle = rg;
           ctx.beginPath();
           ctx.moveTo(0, 0);
-          ctx.lineTo(Math.max(w, h) * 0.8, -32);
-          ctx.lineTo(Math.max(w, h) * 0.8, 32);
+          ctx.lineTo(Math.max(w, h) * 0.8, -28 * u);
+          ctx.lineTo(Math.max(w, h) * 0.8, 28 * u);
           ctx.closePath();
           ctx.fill();
           ctx.restore();
@@ -481,15 +490,13 @@
         drawDust(w, h, t, "254,249,195", 0.95 + s * 0.5, 1.1, false);
       }
 
-      // Vinheta leve nas bordas (normalizada: sem escurecer o telão!)
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
       vig.addColorStop(0, "rgba(0,0,0,0)");
-      vig.addColorStop(1, "rgba(0,0,0,0.24)");
+      vig.addColorStop(1, "rgba(0,0,0,0.22)");
       ctx.fillStyle = vig;
       ctx.fillRect(0, 0, w, h);
 
       ctx.restore();
-      animId = requestAnimationFrame(drawFrame);
     }
 
     return {
