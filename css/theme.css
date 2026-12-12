@@ -103,3 +103,29 @@
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.92); backdrop-filter: blur(10px);
 }
 @media (min-width: 1536px) { .caderno-bar { bottom: 24px; } }
+
+
+/* =========================================================================
+   DOXA v6.4.0 — HEADER RESPONSIVO SEM ESTOURO + NAV EM LINHA ÚNICA
+   ========================================================================= */
+header > div {
+  max-width: 100% !important;
+  flex-wrap: nowrap !important;
+  min-width: 0 !important;
+}
+header nav {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  flex-wrap: nowrap !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(201,164,73,0.45) transparent;
+}
+header nav::-webkit-scrollbar { height: 4px; }
+header nav::-webkit-scrollbar-track { background: transparent; }
+header nav::-webkit-scrollbar-thumb { background: rgba(201,164,73,0.45); border-radius: 999px; }
+header nav button {
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}

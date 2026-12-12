@@ -19,7 +19,7 @@
       position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 2; display: none;
     }
     #bg-dimmer {
-      position: fixed; inset: 0; background: rgba(0,0,0,0.34); z-index: 3; pointer-events: none;
+      position: fixed; inset: 0; background: rgba(0,0,0,0); z-index: 3; pointer-events: none;
       transition: background 0.4s ease;
     }
     #blackout-layer {
@@ -177,17 +177,21 @@
       if (state.themeId) renderer.setTheme(state.themeId);
       const imgEl = document.getElementById("bg-media-img");
       const vidEl = document.getElementById("bg-media-video");
+      const dimEl = document.getElementById("bg-dimmer");
       if (state.customBgUrl && state.customBgType === "image") {
         if (imgEl.src !== state.customBgUrl) imgEl.src = state.customBgUrl;
         imgEl.style.display = "block";
         vidEl.style.display = "none";
+        if (dimEl) dimEl.style.background = "rgba(0,0,0,0.22)";
       } else if (state.customBgUrl && state.customBgType === "video") {
         if (vidEl.src !== state.customBgUrl) { vidEl.src = state.customBgUrl; vidEl.play().catch(() => {}); }
         vidEl.style.display = "block";
         imgEl.style.display = "none";
+        if (dimEl) dimEl.style.background = "rgba(0,0,0,0.22)";
       } else {
         imgEl.style.display = "none";
         vidEl.style.display = "none";
+        if (dimEl) dimEl.style.background = "rgba(0,0,0,0)";
       }
 
       // 2. Posição e Estilo de Fonte

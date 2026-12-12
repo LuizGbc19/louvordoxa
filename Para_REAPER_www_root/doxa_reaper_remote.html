@@ -1,0 +1,1704 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DOXA Remote" />
+  <title>DOXA — Controle Remoto REAPER v2.7</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --card: #0a0a0d;
+      --elevated: #121217;
+      --gold-bright: #e8c872;
+      --gold: #c9a449;
+      --gold-deep: #8f6f24;
+      --gold-border: rgba(201, 164, 73, 0.32);
+      --gold-soft: rgba(201, 164, 73, 0.14);
+      --white: #ffffff;
+      --silver: #a1a1aa;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--white);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100vh;
+    }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      background: rgba(0, 0, 0, 0.94); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--gold-border);
+      padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, #ebd189, #c9a449, #967320);
+      color: #000; font-weight: 900; font-size: 14px;
+      display: flex; align-items: center; justify-content: center; letter-spacing: 0.5px;
+    }
+    .brand-title { font-weight: 900; font-size: 16px; letter-spacing: 1.5px; }
+    .brand-sub { font-size: 10px; color: var(--gold-bright); text-transform: uppercase; letter-spacing: 1px; }
+    .status-pill {
+      font-size: 11px; font-weight: 800; padding: 6px 12px; border-radius: 999px;
+      background: var(--elevated); border: 1px solid var(--gold-border); color: var(--gold-bright);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gold-bright); }
+    .dot.offline { background: #52525b; }
+    .dot.playing { box-shadow: 0 0 10px var(--gold-bright); }
+
+    main { max-width: 1100px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; padding-bottom: 44px; }
+    .card {
+      background: var(--card); border: 1px solid var(--gold-border);
+      border-radius: 16px; padding: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+    }
+    .card-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .card-title {
+      font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px;
+      color: var(--gold-bright);
+    }
+    .clock-display {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 24px; font-weight: 900; color: var(--white); letter-spacing: 1px;
+    }
+    .beat-display {
+      font-family: ui-monospace, monospace; font-size: 12px; color: var(--gold-bright);
+      background: var(--gold-soft); border: 1px solid var(--gold-border);
+      padding: 4px 10px; border-radius: 8px; font-weight: 700;
+    }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid rgba(255,255,255,0.14); border-radius: 12px;
+      background: var(--elevated); color: var(--white);
+      font-weight: 800; font-size: 12px; padding: 13px 10px;
+      cursor: pointer; transition: transform 0.08s ease, background 0.15s ease;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-gold {
+      background: linear-gradient(135deg, #ebd189 0%, #c9a449 52%, #967320 100%);
+      color: #000000; border: 1px solid rgba(255, 240, 190, 0.55);
+      box-shadow: 0 4px 18px rgba(201, 164, 73, 0.25);
+    }
+    .btn-active {
+      background: var(--gold-soft); border-color: var(--gold-bright); color: var(--gold-bright);
+      box-shadow: 0 0 12px rgba(201, 164, 73, 0.22);
+    }
+    .transport-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; }
+    @media (max-width: 640px) { .transport-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    /* Playlist & Holyrics */
+    .playlist-nav { display: flex; gap: 8px; margin-bottom: 10px; }
+    .playlist-nav .btn { flex: 1; padding: 10px; }
+    .playlist-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+    .playlist-item {
+      padding: 11px 12px; border-radius: 12px; text-align: left; cursor: pointer;
+      background: var(--elevated); border: 1px solid rgba(255,255,255,0.10); color: var(--white);
+      display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 700;
+    }
+    .playlist-item.active {
+      background: linear-gradient(135deg, #ebd189 0%, #c9a449 60%, #967320 100%);
+      color: #000; border-color: #fff; font-weight: 900;
+    }
+    .playlist-idx {
+      width: 24px; height: 24px; border-radius: 7px; font-size: 11px; font-weight: 900;
+      background: rgba(255,255,255,0.08); color: var(--gold-bright);
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .playlist-item.active .playlist-idx { background: rgba(0,0,0,0.22); color: #000; }
+    .playlist-hint { font-size: 10px; color: var(--silver); margin-top: 8px; }
+
+    .holyrics-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+    @media (max-width: 600px) { .holyrics-grid { grid-template-columns: repeat(2, 1fr); } }
+    .holyrics-cfg {
+      display: none; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px;
+      background: var(--elevated); border: 1px solid var(--gold-border); border-radius: 12px;
+      padding: 10px; margin-top: 8px; font-size: 11px;
+    }
+    .holyrics-cfg.open { display: grid; }
+    .cfg-field { display: flex; flex-direction: column; gap: 4px; color: var(--silver); font-weight: 700; }
+    .cfg-field input {
+      background: #050507; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
+      color: var(--gold-bright); padding: 6px 8px; font-weight: 800; font-size: 12px; width: 100%;
+    }
+    .midi-toast {
+      font-size: 11px; font-weight: 800; color: var(--gold-bright);
+      background: var(--gold-soft); border: 1px solid var(--gold-border);
+      padding: 4px 10px; border-radius: 8px; display: none;
+    }
+
+    /* Regions */
+    .region-hero { display: grid; grid-template-columns: 1fr 1.6fr 1fr; gap: 10px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .region-hero { grid-template-columns: 1fr; } }
+    .region-box {
+      background: var(--elevated); border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 12px; padding: 12px; text-align: center; cursor: pointer;
+    }
+    .region-box.current { background: var(--gold-soft); border: 2px solid var(--gold-bright); }
+    .region-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--silver); display: block; }
+    .region-name { font-size: 15px; font-weight: 900; color: var(--white); margin-top: 4px; display: block; word-break: break-word; }
+    .region-box.current .region-name { color: var(--gold-bright); }
+    .progress-wrap {
+      width: 100%; height: 8px; background: var(--elevated); border-radius: 999px;
+      overflow: hidden; border: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px;
+    }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #c9a449, #ebd189); transition: width 0.15s linear; }
+    .region-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+    .region-pill {
+      padding: 8px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      background: var(--elevated); border: 1px solid rgba(255,255,255,0.10); color: var(--white); cursor: pointer;
+    }
+    .region-pill.active {
+      background: linear-gradient(135deg, #ebd189, #c9a449); color: #000; border-color: #fff; font-weight: 900;
+    }
+
+    /* Quick Band Mutes & Voices Only */
+    .voice-only-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--elevated); border: 1px solid var(--gold-border); border-radius: 12px;
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .voice-only-check {
+      display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--silver); font-weight: 700; cursor: pointer;
+    }
+    .quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+    .quick-btn {
+      padding: 10px; border-radius: 10px; font-size: 11px; font-weight: 800; text-transform: uppercase;
+      background: var(--elevated); border: 1px solid var(--gold-border); color: var(--white); cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .quick-btn.muted { opacity: 0.45; border-color: rgba(255,255,255,0.12); color: var(--silver); text-decoration: line-through; }
+    .quick-sub { font-size: 9px; color: var(--gold-bright); }
+
+    /* Mixer */
+    .track-row {
+      background: var(--elevated); border: 1px solid rgba(255,255,255,0.08);
+      border-left: 4px solid var(--gold); border-radius: 12px; padding: 10px 12px;
+      margin-bottom: 8px; display: flex; flex-direction: column; gap: 8px;
+    }
+    .track-row.folder {
+      background: rgba(201, 164, 73, 0.08); border-color: var(--gold-border); border-left-width: 5px;
+    }
+    .track-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .track-title { font-size: 13px; font-weight: 800; color: var(--white); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 120px; }
+    .track-num { font-size: 11px; color: var(--gold-bright); font-weight: 800; margin-right: 6px; }
+    .track-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pan-group {
+      display: inline-flex; background: #050507; border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 8px; padding: 2px; gap: 2px;
+    }
+    .pan-btn {
+      width: 28px; height: 26px; border: none; border-radius: 6px; font-size: 11px; font-weight: 900;
+      background: transparent; color: var(--silver); cursor: pointer;
+    }
+    .pan-btn.active { background: var(--gold-bright); color: #000; }
+    .mini-btn {
+      min-width: 44px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 11px; font-weight: 900;
+      background: #050507; border: 1px solid rgba(255,255,255,0.15); color: var(--silver); cursor: pointer;
+    }
+    .mini-btn.solo-on { background: var(--gold-bright); color: #000; border-color: #fff; }
+    .mini-btn.mute-on { background: #27272a; color: var(--gold-bright); border-color: var(--gold-bright); }
+    .vol-row { display: flex; align-items: center; gap: 10px; position: relative; }
+    .vol-slider-wrap { position: relative; flex: 1; display: flex; align-items: center; }
+    .vol-zero-mark {
+      position: absolute; left: 70.8%; top: 2px; bottom: 2px; width: 2px;
+      background: rgba(232, 200, 114, 0.55); pointer-events: none; border-radius: 2px;
+    }
+    .vol-slider { flex: 1; width: 100%; accent-color: var(--gold); height: 22px; cursor: pointer; touch-action: none; position: relative; z-index: 2; }
+    .vol-db {
+      width: 68px; text-align: right; font-family: monospace; font-size: 11px; color: var(--gold-bright);
+      background: #050507; border: 1px solid rgba(255,255,255,0.12); border-radius: 6px;
+      padding: 4px 6px; cursor: pointer; font-weight: 800;
+    }
+
+    /* Live Lyrics Teleprompter */
+    .lyrics-box {
+      background: #050507; border: 1px solid var(--gold-border); border-radius: 14px;
+      padding: 18px 16px; text-align: center; min-height: 112px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    }
+    .lyrics-cur {
+      font-size: 22px; font-weight: 900; color: var(--white); line-height: 1.3;
+      white-space: pre-line; word-break: break-word;
+    }
+    .lyrics-next {
+      font-size: 13px; font-weight: 600; color: var(--silver); opacity: 0.72; line-height: 1.3;
+      white-space: pre-line; word-break: break-word;
+      border-top: 1px solid rgba(255,255,255,0.08); padding-top: 8px; width: 100%;
+    }
+    .lyrics-fs-overlay {
+      display: none; position: fixed; inset: 0; z-index: 999; background: #000000;
+      flex-direction: column; justify-content: space-between; padding: 20px;
+    }
+    .lyrics-fs-overlay.open { display: flex; }
+    .lyrics-fs-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      border-bottom: 1px solid var(--gold-border); padding-bottom: 12px;
+    }
+    .lyrics-fs-body {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; gap: 22px; padding: 16px;
+    }
+    .lyrics-fs-cur {
+      font-size: clamp(28px, 6vw, 56px); font-weight: 900; color: #ffffff;
+      line-height: 1.25; white-space: pre-line;
+    }
+    .lyrics-fs-next {
+      font-size: clamp(16px, 3vw, 28px); font-weight: 600; color: var(--gold-bright);
+      opacity: 0.65; line-height: 1.3; white-space: pre-line;
+      border-top: 1px solid rgba(201,164,73,0.28); padding-top: 16px; max-width: 900px; width: 100%;
+    }
+
+    /* Continuous Pads */
+    .pad-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 12px; }
+    @media (max-width: 600px) { .pad-grid { grid-template-columns: repeat(4, 1fr); } }
+    .pad-key {
+      padding: 12px 6px; border-radius: 12px; text-align: center; cursor: pointer;
+      background: var(--elevated); border: 1px solid rgba(255,255,255,0.12); color: var(--white);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .pad-key:active { transform: scale(0.95); }
+    .pad-key strong { font-size: 16px; font-weight: 900; }
+    .pad-key span { font-size: 9px; color: var(--silver); font-weight: 700; }
+    .pad-key.active {
+      background: linear-gradient(135deg, #ebd189 0%, #c9a449 58%, #967320 100%);
+      color: #000; border-color: #fff; box-shadow: 0 0 16px rgba(201,164,73,0.45);
+    }
+    .pad-key.active span { color: rgba(0,0,0,0.72); }
+    .pad-controls {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px;
+      background: #050507; border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 10px 12px;
+    }
+    .pad-ctrl-item { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--silver); font-weight: 700; }
+    .pad-ctrl-item select {
+      background: var(--elevated); border: 1px solid var(--gold-border); border-radius: 8px;
+      color: var(--gold-bright); padding: 6px 8px; font-weight: 800; font-size: 11px;
+    }
+    .pad-ctrl-item input[type="range"] { width: 100%; accent-color: var(--gold); height: 20px; }
+
+    /* Pinned Transport Bar */
+    .card.pinned-transport {
+      position: sticky; top: 61px; z-index: 18;
+      background: rgba(10, 10, 13, 0.97); backdrop-filter: blur(12px);
+      border-color: var(--gold); box-shadow: 0 12px 28px rgba(0,0,0,0.92);
+    }
+
+    /* Collapsible Cards */
+    .card-header.collapsible-hdr { cursor: pointer; }
+    .card.collapsed .card-header { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .card.collapsed .card-body { display: none !important; }
+    .collapse-btn {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: #050507; border: 1px solid rgba(255,255,255,0.16);
+      color: var(--gold-bright); font-size: 13px; font-weight: 900;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+
+    /* Teleprompter Mode Tabs & Chord Viewer */
+    .tp-tabs { display: inline-flex; background: #050507; border: 1px solid var(--gold-border); border-radius: 10px; padding: 2px; gap: 2px; }
+    .tp-tab {
+      border: none; border-radius: 8px; padding: 6px 10px; font-size: 11px; font-weight: 800;
+      background: transparent; color: var(--silver); cursor: pointer;
+    }
+    .tp-tab.active { background: var(--gold-bright); color: #000; }
+    .chord-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px; background: #050507; border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .chord-viewer {
+      background: #050507; border: 1px solid var(--gold-border); border-radius: 14px;
+      padding: 14px 16px; max-height: 390px; overflow-y: auto; text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px; line-height: 1.45; white-space: pre-wrap; color: #f4f4f5;
+      user-select: text;
+    }
+    .ch-chord { color: #ef4444; font-weight: 900; }
+    .ch-sec {
+      display: inline-block; color: #e8c872; font-weight: 900; text-transform: uppercase;
+      background: rgba(201,164,73,0.14); border-left: 3px solid #c9a449;
+      padding: 1px 7px; margin-top: 8px; border-radius: 0 4px 4px 0;
+    }
+    .ch-sec-live {
+      background: linear-gradient(135deg, #ebd189, #c9a449) !important;
+      color: #000000 !important;
+      border-left: 4px solid #ffffff !important;
+      box-shadow: 0 0 14px rgba(232, 200, 114, 0.55);
+      padding: 2px 10px !important;
+    }
+    .chord-fs-body {
+      flex: 1; overflow-y: auto; padding: 18px 22px; text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 18px; line-height: 1.5; white-space: pre-wrap; color: #ffffff;
+      max-width: 1050px; width: 100%; margin: 0 auto; user-select: text;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">DX</div>
+      <div>
+        <div class="brand-title">DOXA REMOTE</div>
+        <div class="brand-sub">REAPER Live Control v2.7 • Black & Gold</div>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <button class="mini-btn" id="btn-collapse-all" onclick="toggleCollapseAllCards()" title="Minimizar ou expandir todas as seções">▾ Seções</button>
+      <div class="status-pill">
+        <span class="dot offline" id="conn-dot"></span>
+        <span id="conn-text">Conectando...</span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. TRANSPORTE PRINCIPAL & LOOP (FIXÁVEL NO TOPO) -->
+    <section class="card pinned-transport" id="card-transport">
+      <div class="card-header">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="card-title">Transporte Ao Vivo</span>
+          <button class="mini-btn" id="btn-pin-transport" onclick="togglePinTransport()" style="border-color:var(--gold-bright);color:var(--gold-bright);" title="Fixar ou soltar a barra de Play no topo">📌 Fixo</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="beat-display" id="beat-pos">Comp. 1.1</span>
+          <span class="clock-display" id="time-pos">00:00</span>
+        </div>
+      </div>
+      <div class="transport-grid">
+        <button class="btn btn-gold" id="btn-play" onclick="sendCmd('1007')">▶ PLAY</button>
+        <button class="btn" id="btn-pause" onclick="sendCmd('1008')">❚❚ PAUSE</button>
+        <button class="btn" id="btn-stop" onclick="sendCmd('1016')">■ STOP</button>
+        <button class="btn" id="btn-fadeout" onclick="triggerFadeOut5s()">↘ FADE OUT (5s)</button>
+        <button class="btn" onclick="sendCmd('40042')">|◀ INÍCIO</button>
+        <button class="btn" id="btn-repeat" onclick="toggleLoop()">⟳ LOOP</button>
+        <button class="btn" id="btn-loop-rgn" onclick="loopCurrentRegion()">⟳ LOOP REGIÃO</button>
+      </div>
+    </section>
+
+    <!-- 1B. TELEPROMPTER (LETRA AO VIVO & CIFRA .TXT) -->
+    <section class="card" id="card-teleprompter" data-collapsible="teleprompter">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('teleprompter')">
+        <span class="card-title">Teleprompter — Letra & Cifra (.TXT)</span>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+          <div class="tp-tabs">
+            <button class="tp-tab active" id="tp-tab-lyrics" onclick="switchTeleprompterTab('lyrics')">🎤 Letra</button>
+            <button class="tp-tab" id="tp-tab-chords" onclick="switchTeleprompterTab('chords')">🎸 Cifra (.TXT)</button>
+          </div>
+          <button class="mini-btn" onclick="toggleLyricsFullscreen(true)">⛶ Tela Cheia</button>
+          <button class="collapse-btn" id="colbtn-teleprompter" onclick="toggleCardCollapse('teleprompter')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="tp-panel-lyrics">
+          <div class="lyrics-box">
+            <div class="lyrics-cur" id="lyrics-cur-text">Aguardando letra da track "Lyrics"...</div>
+            <div class="lyrics-next" id="lyrics-next-text"></div>
+          </div>
+        </div>
+        <div id="tp-panel-chords" style="display:none;">
+          <div class="chord-toolbar">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <button class="mini-btn" onclick="shiftRemoteChordKey(-1)" title="Baixar meio tom">Tom -</button>
+              <span class="beat-display" id="chord-shift-lbl">Original</span>
+              <button class="mini-btn" onclick="shiftRemoteChordKey(1)" title="Subir meio tom">Tom +</button>
+              <button class="mini-btn" onclick="changeRemoteChordFont(-1)">A-</button>
+              <button class="mini-btn" onclick="changeRemoteChordFont(1)">A+</button>
+              <button class="mini-btn" id="btn-chord-scroll" onclick="toggleRemoteChordAutoScroll()">⇣ Scroll: OFF</button>
+              <button class="mini-btn" id="btn-chord-follow-rgn" onclick="toggleChordFollowRegion()" style="border-color:var(--gold-bright);color:var(--gold-bright);" title="Rolar e destacar a seção da cifra conforme a Região do REAPER">⚡ Região: ON</button>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <input type="file" id="remote-chord-file" accept=".txt,text/plain" style="display:none;" onchange="loadRemoteChordTxtFile(this)" />
+              <button class="mini-btn" onclick="document.getElementById('remote-chord-file').click()">📂 Abrir .TXT</button>
+              <button class="mini-btn" onclick="pasteRemoteChordTxt()">📋 Colar Cifra</button>
+            </div>
+          </div>
+          <div class="chord-viewer" id="remote-chord-viewer">Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt com o nome da música na pasta do projeto/Cifras ou toque em "📂 Abrir .TXT" / "📋 Colar Cifra".</div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- 1C. CONTROLE DO TELÃO (INTEGRAÇÃO COM DOXA PROJEÇÃO) -->
+    <section class="card" id="card-projecao" data-collapsible="projecao">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('projecao')">
+        <span class="card-title">Projeção / Telão (DOXA)</span>
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+          <span class="beat-display" id="rem-proj-live-badge" style="font-size:10px;">Aguardando Projeção</span>
+          <button class="collapse-btn" id="colbtn-projecao" onclick="toggleCardCollapse('projecao')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div style="font-size:12px;color:#e4e4e7;background:#050507;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:8px 10px;margin-bottom:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" id="rem-proj-live-preview">
+          Abra a aba "Projeção" no DOXA do notebook (conectado ao REAPER) para comandar o Telão daqui.
+        </div>
+        <div class="transport-grid" style="margin-bottom:10px;">
+          <button class="btn" onclick="sendProjCmd('PREV')">◀ Frase Ant.</button>
+          <button class="btn btn-gold" onclick="sendProjCmd('NEXT')">▶ Próx. Frase</button>
+          <button class="btn" onclick="sendProjCmd('LOGO')">S • Logo</button>
+          <button class="btn" onclick="sendProjCmd('BLACK')">B • Preto</button>
+          <button class="btn" id="rem-proj-btn-reaper" onclick="sendProjCmd('REAPER_LYRICS')">⚡ Letra REAPER</button>
+          <button class="btn" id="rem-proj-btn-exp" onclick="sendProjCmd('EXPLOSION')">💥 Explosão</button>
+        </div>
+        <div class="region-pills">
+          <button class="region-pill" onclick="sendProjCmd('THEME:ouro_liquido')">Ouro Líquido</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:orbita')">Órbita</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:eclipse')">Eclipse</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:luzes_palco')">Luzes Palco</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:aurora_teal')">Aurora</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:neon_festa')">Festa</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:fogo_avivamento')">Fogo</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:cruz_calvario')">Calvário</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:natal_ouro')">🎄 Natal Belém</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:natal_vermelho')">🎄 Natal Paz</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:ano_novo_fogos')">🎆 Ano Novo Fogos</button>
+          <button class="region-pill" onclick="sendProjCmd('THEME:ano_novo_luz')">✨ Novo Tempo</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. PLAYLIST (PROJETOS ABERTOS) + AUTOMAÇÃO DE MÚSICA NO HOLYRICS -->
+    <section class="card" id="card-playlist" data-collapsible="playlist">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('playlist')">
+        <span class="card-title">Playlist — Projetos Abertos (<span id="tabs-count">0</span>)</span>
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+          <span class="midi-toast" id="midi-toast">MIDI enviado</span>
+          <button class="mini-btn" onclick="toggleHolyricsCfg()">⚙ MIDI Holyrics</button>
+          <button class="mini-btn" onclick="refreshAll()">↻ Atualizar</button>
+          <button class="collapse-btn" id="colbtn-playlist" onclick="toggleCardCollapse('playlist')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+
+      <!-- CONTROLE DIRETO DE MÚSICAS NO HOLYRICS VIA MIDI -->
+      <div class="holyrics-grid">
+        <button class="btn" onclick="sendHolyricsAction('PREV')">◀ Música Ant. (Holyrics)</button>
+        <button class="btn btn-gold" onclick="sendHolyricsAction('NEXT')">Próxima Música (Holyrics) ▶</button>
+        <button class="btn" onclick="sendHolyricsAction('CURRENT')">▶ Abrir Aba no Holyrics</button>
+        <button class="btn" onclick="sendHolyricsAction('BLACKOUT')">⬛ Limpar Tela</button>
+      </div>
+
+      <div class="voice-only-bar" style="margin-bottom:10px;">
+        <label class="voice-only-check">
+          <input type="checkbox" id="chk-auto-holyrics" onchange="saveHolyricsCfg()" style="accent-color:#c9a449;width:16px;height:16px;" />
+          <span style="color:#ffffff;">⚡ Trocar música no Holyrics automaticamente ao clicar em uma aba abaixo</span>
+        </label>
+        <span style="font-size:10px;color:#a1a1aa;" id="holyrics-cfg-summary">Canal 16 • Músicas: Nota 1+</span>
+      </div>
+
+      <div class="holyrics-cfg" id="holyrics-cfg-panel">
+        <label class="cfg-field">Canal MIDI (1–16)
+          <input type="number" id="cfg-midi-ch" min="1" max="16" value="16" onchange="saveHolyricsCfg()" />
+        </label>
+        <label class="cfg-field">Nota Base Aba 1 (0–127)
+          <input type="number" id="cfg-midi-base" min="0" max="127" value="1" onchange="saveHolyricsCfg()" />
+        </label>
+        <label class="cfg-field">Nota Música Anterior
+          <input type="number" id="cfg-midi-prev" min="0" max="127" value="124" onchange="saveHolyricsCfg()" />
+        </label>
+        <label class="cfg-field">Nota Próxima Música
+          <input type="number" id="cfg-midi-next" min="0" max="127" value="125" onchange="saveHolyricsCfg()" />
+        </label>
+        <label class="cfg-field">Nota Limpar Tela
+          <input type="number" id="cfg-midi-black" min="0" max="127" value="126" onchange="saveHolyricsCfg()" />
+        </label>
+      </div>
+
+      <div class="playlist-nav" style="margin-top:10px;">
+        <button class="btn" onclick="switchProjectTabRelative(-1)">◀ Aba Anterior</button>
+        <button class="btn" onclick="switchProjectTabRelative(1)">Próxima Aba ▶</button>
+      </div>
+      <div class="playlist-list" id="playlist-tabs"></div>
+      <div class="playlist-hint" id="playlist-hint"></div>
+      </div>
+    </section>
+
+    <!-- 3. REGIÕES / SEÇÕES DO PROJETO ATUAL -->
+    <section class="card" id="card-regions" data-collapsible="regions">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('regions')">
+        <span class="card-title">Regiões & Seções (<span id="regions-count">0</span>)</span>
+        <button class="collapse-btn" id="colbtn-regions" onclick="event.stopPropagation();toggleCardCollapse('regions')">▾</button>
+      </div>
+      <div class="card-body">
+      <div class="region-hero">
+        <div class="region-box" id="rgn-prev" onclick="jumpRelativeRegion(-1)">
+          <span class="region-label">◀ Anterior</span>
+          <span class="region-name" id="rgn-prev-name">—</span>
+        </div>
+        <div class="region-box current" id="rgn-cur">
+          <span class="region-label">Em Execução / Atual</span>
+          <span class="region-name" id="rgn-cur-name">Nenhuma região</span>
+        </div>
+        <div class="region-box" id="rgn-next" onclick="jumpRelativeRegion(1)">
+          <span class="region-label">Próxima ▶</span>
+          <span class="region-name" id="rgn-next-name">—</span>
+        </div>
+      </div>
+      <div class="progress-wrap"><div class="progress-fill" id="rgn-progress"></div></div>
+      <div class="region-pills" id="rgn-pills"></div>
+      </div>
+    </section>
+
+    <!-- 4. SÓ VOZ (MUTAR TUDO) & MUTES RÁPIDOS -->
+    <section class="card" id="card-quick" data-collapsible="quick">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('quick')">
+        <span class="card-title">Atalhos de Palco (Só Voz & Banda)</span>
+        <button class="collapse-btn" id="colbtn-quick" onclick="event.stopPropagation();toggleCardCollapse('quick')">▾</button>
+      </div>
+      <div class="card-body">
+      <div class="voice-only-bar">
+        <button class="btn btn-gold" id="btn-voice-only" onclick="toggleVoiceOnlyMode()" style="flex:1;min-width:210px;">
+          🎤 SÓ VOZ (MUTAR BANDA)
+        </button>
+        <label class="voice-only-check">
+          <input type="checkbox" id="chk-keep-click" checked style="accent-color:#c9a449;width:16px;height:16px;" />
+          <span>Manter Click / Guia</span>
+        </label>
+      </div>
+      <div class="quick-grid" id="quick-mutes"></div>
+      </div>
+    </section>
+
+    <!-- 4B. CONTINUOUS PADS (AMBIÊNCIA E TRANSIÇÕES EM 12 TONS) -->
+    <section class="card" id="card-pads" data-collapsible="pads">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('pads')">
+        <span class="card-title">Continuous Pads — Ambiência & Transição (<span id="pad-status-txt">OFF</span>)</span>
+        <div style="display:flex;align-items:center;gap:6px;" onclick="event.stopPropagation()">
+          <button class="mini-btn" style="border-color:var(--gold-bright);color:var(--gold-bright);" onclick="stopRemotePad()">■ Fade-Out Pad</button>
+          <button class="collapse-btn" id="colbtn-pads" onclick="toggleCardCollapse('pads')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+      <div class="pad-grid" id="remote-pad-grid"></div>
+      <div class="pad-controls">
+        <label class="pad-ctrl-item">Timbre do Pad
+          <select id="remote-pad-timbre" onchange="onChangeRemotePadTimbre(this.value)">
+            <option value="warm">🌌 Warm Worship Pad</option>
+            <option value="shimmer">✨ Shimmer Celestial</option>
+            <option value="deep">🌊 Deep Analog Sub</option>
+          </select>
+        </label>
+        <label class="pad-ctrl-item">Volume do Pad (<span id="pad-vol-pct">75%</span>)
+          <input type="range" id="remote-pad-vol" min="0" max="100" value="75" oninput="setRemotePadVolume(this.value)" />
+        </label>
+        <label class="pad-ctrl-item">Brilho / Filtro (Oração ⇄ Louvor)
+          <input type="range" id="remote-pad-cutoff" min="250" max="4200" step="50" value="1100" oninput="setRemotePadCutoff(this.value)" />
+        </label>
+      </div>
+      </div>
+    </section>
+
+    <!-- 5. MIXER COMPLETO (MASTER + TRACKS COM L/C/R, SOLO, MUTE E VOLUME -∞ A +12dB) -->
+    <section class="card" id="card-mixer" data-collapsible="mixer">
+      <div class="card-header collapsible-hdr" onclick="toggleCardCollapse('mixer')">
+        <span class="card-title">Mixer REAPER (-∞ a +12 dB • Toque no dB p/ 0.0 dB)</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+          <button class="mini-btn" style="border-color:var(--gold-bright);color:var(--gold-bright);" onclick="applyDoxaStandardNow()">⚡ Padrão R/L + MIDI</button>
+          <button class="mini-btn" id="btn-toggle-tracks" onclick="toggleTracksList()">▲ Ocultar Tracks</button>
+          <button class="collapse-btn" id="colbtn-mixer" onclick="toggleCardCollapse('mixer')">▾</button>
+        </div>
+      </div>
+      <div class="card-body">
+      <div id="master-container"></div>
+      <div id="tracks-container" style="display:block;margin-top:8px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="lyrics-fs-overlay" id="lyrics-fs-overlay">
+    <div class="lyrics-fs-top" style="flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="card-title" id="lyrics-fs-title">DOXA TELEPROMPTER</span>
+        <div class="tp-tabs">
+          <button class="tp-tab active" id="fs-tab-lyrics" onclick="switchTeleprompterTab('lyrics')">🎤 Letra</button>
+          <button class="tp-tab" id="fs-tab-chords" onclick="switchTeleprompterTab('chords')">🎸 Cifra</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <span id="fs-chord-controls" style="display:none;gap:6px;align-items:center;">
+          <button class="mini-btn" onclick="shiftRemoteChordKey(-1)">Tom -</button>
+          <button class="mini-btn" onclick="shiftRemoteChordKey(1)">Tom +</button>
+          <button class="mini-btn" id="btn-fs-chord-scroll" onclick="toggleRemoteChordAutoScroll()">⇣ Scroll</button>
+        </span>
+        <button class="mini-btn" onclick="sendCmd('1007')">▶ PLAY</button>
+        <button class="mini-btn" onclick="sendCmd('1008')">❚❚</button>
+        <button class="mini-btn" onclick="sendCmd('1016')">■ STOP</button>
+        <button class="mini-btn" onclick="triggerFadeOut5s()">↘ 5s</button>
+        <button class="mini-btn" style="background:#c9a449;color:#000;border-color:#fff;" onclick="toggleLyricsFullscreen(false)">✕ Fechar</button>
+      </div>
+    </div>
+    <div class="lyrics-fs-body" id="fs-body-lyrics">
+      <div class="lyrics-fs-cur" id="lyrics-fs-cur-text">Aguardando letra...</div>
+      <div class="lyrics-fs-next" id="lyrics-fs-next-text"></div>
+    </div>
+    <div class="chord-fs-body" id="fs-body-chords" style="display:none;"></div>
+  </div>
+
+  <script>
+    const UNITY_SLIDER = 708; // Curva quártica fiel ao REAPER: 708 = 0.0 dB, 1000 = +12.0 dB
+    let playState = 0, playPos = 0, repeatState = 0;
+    let regions = [], tracks = [], projectTabs = [];
+    let tracksExpanded = true;
+    let lastTrackSignature = '';
+    let draggingTrackId = null;
+    let lastVolSentAt = 0;
+    let voiceOnlyActive = false;
+    let savedMuteState = null;
+
+    let holyricsCfg = {
+      autoSync: true,
+      ch: 16,
+      baseNote: 1,
+      prevNote: 124,
+      nextNote: 125,
+      blackNote: 126
+    };
+
+    function loadHolyricsCfg() {
+      try {
+        const raw = localStorage.getItem('doxa_remote_holyrics_cfg');
+        if (raw) holyricsCfg = Object.assign(holyricsCfg, JSON.parse(raw));
+      } catch (e) {}
+      document.getElementById('chk-auto-holyrics').checked = !!holyricsCfg.autoSync;
+      document.getElementById('cfg-midi-ch').value = holyricsCfg.ch;
+      document.getElementById('cfg-midi-base').value = holyricsCfg.baseNote;
+      document.getElementById('cfg-midi-prev').value = holyricsCfg.prevNote;
+      document.getElementById('cfg-midi-next').value = holyricsCfg.nextNote;
+      document.getElementById('cfg-midi-black').value = holyricsCfg.blackNote;
+      updateHolyricsSummary();
+    }
+
+    function saveHolyricsCfg() {
+      holyricsCfg.autoSync = !!document.getElementById('chk-auto-holyrics').checked;
+      holyricsCfg.ch = Math.max(1, Math.min(16, parseInt(document.getElementById('cfg-midi-ch').value, 10) || 16));
+      holyricsCfg.baseNote = Math.max(0, Math.min(127, parseInt(document.getElementById('cfg-midi-base').value, 10) || 1));
+      holyricsCfg.prevNote = Math.max(0, Math.min(127, parseInt(document.getElementById('cfg-midi-prev').value, 10) || 124));
+      holyricsCfg.nextNote = Math.max(0, Math.min(127, parseInt(document.getElementById('cfg-midi-next').value, 10) || 125));
+      holyricsCfg.blackNote = Math.max(0, Math.min(127, parseInt(document.getElementById('cfg-midi-black').value, 10) || 126));
+      try { localStorage.setItem('doxa_remote_holyrics_cfg', JSON.stringify(holyricsCfg)); } catch (e) {}
+      updateHolyricsSummary();
+    }
+
+    function updateHolyricsSummary() {
+      const el = document.getElementById('holyrics-cfg-summary');
+      if (el) {
+        el.textContent = `Ch ${holyricsCfg.ch} • Abas: ${holyricsCfg.baseNote}+ | Ant: ${holyricsCfg.prevNote} | Próx: ${holyricsCfg.nextNote} | Limpar: ${holyricsCfg.blackNote}`;
+      }
+    }
+
+    function toggleHolyricsCfg() {
+      document.getElementById('holyrics-cfg-panel').classList.toggle('open');
+    }
+
+    function showMidiToast(msg) {
+      const t = document.getElementById('midi-toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.style.display = 'inline-block';
+      clearTimeout(window._midiToastTimer);
+      window._midiToastTimer = setTimeout(() => { t.style.display = 'none'; }, 1800);
+    }
+
+    function fireMidiTrigger(note, label) {
+      const ch = holyricsCfg.ch || 16;
+      const n = Math.max(0, Math.min(127, parseInt(note, 10) || 0));
+      sendCmd(`SET/EXTSTATE/DOXA_PLAYLIST/MIDI_TRIG/${ch}:${n}:100`, false);
+      showMidiToast(`${label} (Ch ${ch} • Nota ${n})`);
+    }
+
+    function getActiveTabIndex() {
+      const active = projectTabs.find(t => t.active);
+      return active ? active.idx : 0;
+    }
+
+    function sendHolyricsAction(action) {
+      if (action === 'PREV') fireMidiTrigger(holyricsCfg.prevNote, '◀ Música Ant.');
+      else if (action === 'NEXT') fireMidiTrigger(holyricsCfg.nextNote, 'Próxima Música ▶');
+      else if (action === 'BLACKOUT') fireMidiTrigger(holyricsCfg.blackNote, '⬛ Tela Limpa');
+      else if (action === 'CURRENT') {
+        const idx = getActiveTabIndex();
+        fireMidiTrigger(holyricsCfg.baseNote + idx, `▶ Música ${idx + 1}`);
+      }
+    }
+
+    function sendCmd(commandStr, refreshAfter = true) {
+      fetch('/_/' + commandStr, { cache: 'no-store' })
+        .then(() => { if (refreshAfter) setTimeout(refreshAll, 90); })
+        .catch(() => {});
+    }
+
+    function fmtTime(sec) {
+      if (!sec || sec < 0) return '00:00';
+      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function volToDb(v) {
+      if (v <= 0.00001) return '-∞ dB';
+      const db = 20 * Math.log10(v);
+      return (db > 0 ? '+' : '') + db.toFixed(1) + ' dB';
+    }
+
+    // Curva quártica fiel ao REAPER: 0 -> -∞ dB | 708 -> 0.0 dB | 1000 -> +12.0 dB (vol ~3.981)
+    function volToSlider(v) {
+      if (!v || v <= 0) return 0;
+      return Math.min(1000, Math.max(0, Math.round(Math.pow(v, 0.25) * UNITY_SLIDER)));
+    }
+    function sliderToVol(s) {
+      const num = parseFloat(s) || 0;
+      if (num <= 0) return 0;
+      return Math.pow(num / UNITY_SLIDER, 4);
+    }
+
+    function resetTrackVolumeZeroDb(trackId) {
+      sendCmd(`SET/TRACK/${trackId}/VOL/1.00000`, true);
+    }
+
+    function jumpToSec(sec) { sendCmd('SET/POS/' + Number(sec).toFixed(4)); }
+
+    function toggleLoop() {
+      sendCmd('SET/REPEAT/-1');
+    }
+
+    function loopCurrentRegion() {
+      const curIdx = getCurrentRegionIndex();
+      if (curIdx < 0 || !regions[curIdx]) {
+        sendCmd('SET/REPEAT/-1');
+        return;
+      }
+      const r = regions[curIdx];
+      // Define os pontos de loop da região atual via Lua SEM voltar o cursor de reprodução!
+      sendCmd(`SET/EXTSTATE/DOXA_PLAYLIST/LOOP_RGN/${r.start.toFixed(4)}:${r.end.toFixed(4)}`, true);
+      showMidiToast(`⟳ Loop ativado: ${r.name}`);
+    }
+
+    function switchProjectTabRelative(dir) {
+      sendCmd(dir < 0 ? '40862' : '40861');
+      if (holyricsCfg.autoSync) {
+        setTimeout(() => {
+          fireMidiTrigger(dir < 0 ? holyricsCfg.prevNote : holyricsCfg.nextNote, dir < 0 ? '◀ Holyrics Ant.' : 'Holyrics Próx. ▶');
+        }, 180);
+      }
+    }
+
+    function switchProjectTabByIndex(idx) {
+      if (idx < 0 || idx > 19) return;
+      sendCmd(String(45000 + idx));
+      if (holyricsCfg.autoSync) {
+        setTimeout(() => {
+          fireMidiTrigger(holyricsCfg.baseNote + idx, `▶ Holyrics Música ${idx + 1}`);
+        }, 200);
+      }
+    }
+
+    function isVocalTrackName(name) {
+      return /\b(vocals|vocal|lead\s*vocal|background\s*vocals|backing|bgv|voz|vozes|coro|choir)\b/i.test(String(name || ''));
+    }
+
+    function isClickGuideTrackName(name) {
+      return /\b(metronome|metronomo|click|guia|guide|cue)\b/i.test(String(name || ''));
+    }
+
+    function isAutomationTrackName(name) {
+      return /(holyrics|midi|lyrics|letra)/i.test(String(name || ''));
+    }
+
+    function toggleVoiceOnlyMode() {
+      const btn = document.getElementById('btn-voice-only');
+      const keepClick = !!document.getElementById('chk-keep-click')?.checked;
+      const regulars = tracks.filter(t => t.id > 0);
+      if (!regulars.length) return;
+
+      if (!voiceOnlyActive) {
+        savedMuteState = {};
+        const cmds = [];
+        regulars.forEach(t => {
+          const isMuted = (t.flags & 8) !== 0;
+          savedMuteState[t.id] = isMuted ? 1 : 0;
+          // NUNCA mutar Holyrics MIDI nem Lyrics (mantem os slides passando normalmente!)
+          const keepOpen = isVocalTrackName(t.name) || isAutomationTrackName(t.name) || (keepClick && isClickGuideTrackName(t.name));
+          cmds.push(`SET/TRACK/${t.id}/MUTE/${keepOpen ? 0 : 1}`);
+        });
+        voiceOnlyActive = true;
+        btn.textContent = '🔊 RESTAURAR BANDA (SAIR DE SÓ VOZ)';
+        btn.className = 'btn btn-active';
+        sendCmd(cmds.join(';'));
+      } else {
+        const cmds = [];
+        regulars.forEach(t => {
+          const prev = (savedMuteState && savedMuteState[t.id] !== undefined) ? savedMuteState[t.id] : 0;
+          cmds.push(`SET/TRACK/${t.id}/MUTE/${prev}`);
+        });
+        voiceOnlyActive = false;
+        savedMuteState = null;
+        btn.textContent = '🎤 SÓ VOZ (MUTAR BANDA)';
+        btn.className = 'btn btn-gold';
+        sendCmd(cmds.join(';'));
+      }
+    }
+
+    function getCurrentRegionIndex() {
+      if (!regions.length) return -1;
+      for (let i = 0; i < regions.length; i++) {
+        if (playPos >= regions[i].start - 0.05 && playPos <= regions[i].end + 0.05) return i;
+      }
+      for (let i = regions.length - 1; i >= 0; i--) {
+        if (playPos >= regions[i].start) return i;
+      }
+      return 0;
+    }
+
+    function jumpRelativeRegion(delta) {
+      if (!regions.length) return;
+      const cur = getCurrentRegionIndex();
+      const target = Math.max(0, Math.min(regions.length - 1, cur + delta));
+      jumpToSec(regions[target].start);
+    }
+
+    function toggleTracksList() {
+      tracksExpanded = !tracksExpanded;
+      document.getElementById('tracks-container').style.display = tracksExpanded ? 'block' : 'none';
+      document.getElementById('btn-toggle-tracks').textContent = tracksExpanded ? '▲ Ocultar Tracks' : '▼ Mostrar Tracks';
+    }
+
+    function renderPlaylistTabs() {
+      const container = document.getElementById('playlist-tabs');
+      const countEl = document.getElementById('tabs-count');
+      const hintEl = document.getElementById('playlist-hint');
+
+      if (projectTabs.length > 0) {
+        countEl.textContent = projectTabs.length;
+        container.innerHTML = projectTabs.map(tab => `
+          <button class="playlist-item ${tab.active ? 'active' : ''}" onclick="switchProjectTabByIndex(${tab.idx})">
+            <span class="playlist-idx">${tab.idx + 1}</span>
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tab.name}</span>
+          </button>
+        `).join('');
+        hintEl.textContent = '✓ Sincronizado com as abas abertas do REAPER + gatilhos MIDI prontos p/ Holyrics.';
+      } else {
+        countEl.textContent = '1–8';
+        let html = '';
+        for (let i = 0; i < 8; i++) {
+          html += `
+            <button class="playlist-item" onclick="switchProjectTabByIndex(${i})">
+              <span class="playlist-idx">${i + 1}</span>
+              <span>Projeto / Aba ${i + 1}</span>
+            </button>`;
+        }
+        container.innerHTML = html;
+        hintEl.textContent = 'Dica: rode o script DOXA_Playlist_Sync.lua (v2.0) no REAPER para exibir nomes das músicas e disparar MIDI ao Holyrics.';
+      }
+    }
+
+    function renderRegions() {
+      document.getElementById('regions-count').textContent = regions.length;
+      const curIdx = getCurrentRegionIndex();
+      const prev = curIdx > 0 ? regions[curIdx - 1] : null;
+      const cur = curIdx >= 0 ? regions[curIdx] : null;
+      const next = (curIdx >= 0 && curIdx < regions.length - 1) ? regions[curIdx + 1] : null;
+
+      document.getElementById('rgn-prev-name').textContent = prev ? prev.name : '—';
+      document.getElementById('rgn-cur-name').textContent = cur ? cur.name : 'Sem regiões no projeto';
+      document.getElementById('rgn-next-name').textContent = next ? next.name : '—';
+
+      let pct = 0;
+      if (cur && cur.end > cur.start) {
+        pct = Math.max(0, Math.min(100, ((playPos - cur.start) / (cur.end - cur.start)) * 100));
+      }
+      document.getElementById('rgn-progress').style.width = pct.toFixed(1) + '%';
+
+      const pillsEl = document.getElementById('rgn-pills');
+      pillsEl.innerHTML = regions.map((r, i) => `
+        <button class="region-pill ${i === curIdx ? 'active' : ''}" onclick="jumpToSec(${r.start})">${r.name}</button>
+      `).join('');
+      if (cur && typeof syncChordTeleprompterToRegion === 'function') {
+        syncChordTeleprompterToRegion(curIdx, cur.name);
+      }
+    }
+
+    function renderQuickMutes() {
+      const quickEl = document.getElementById('quick-mutes');
+      const targets = tracks.filter(t =>
+        t.id > 0 && /^(BATERIA|INSTRUMENTOS COM TRASTES|TECLADOS|Metronome|Guia|Vocals|Background Vocals|Continuous Pad|Bass|Acoustic Guitars|Electric Guitars|Piano|Keys)$/i.test(t.name.trim())
+      );
+      if (!targets.length) {
+        quickEl.innerHTML = '<div style="font-size:11px;color:#71717a;">Abra um projeto DOXA no REAPER para ativar os atalhos de banda.</div>';
+        return;
+      }
+      quickEl.innerHTML = targets.map(t => {
+        const isMuted = (t.flags & 8) !== 0;
+        return `
+          <button class="quick-btn ${isMuted ? 'muted' : ''}" onclick="sendCmd('SET/TRACK/${t.id}/MUTE/-1')">
+            <span>${t.name}</span>
+            <span class="quick-sub">${isMuted ? 'MUTADO' : 'ATIVO'}</span>
+          </button>`;
+      }).join('');
+    }
+
+    function setTrackPan(trackId, panVal) {
+      sendCmd(`SET/TRACK/${trackId}/PAN/${panVal}`);
+    }
+
+    function onVolStart(trackId) {
+      draggingTrackId = trackId;
+    }
+
+    function onVolInput(trackId, sliderVal) {
+      draggingTrackId = trackId;
+      const v = sliderToVol(sliderVal);
+      const lbl = document.getElementById('trk-db-' + trackId);
+      if (lbl) lbl.textContent = volToDb(v);
+      const now = Date.now();
+      if (now - lastVolSentAt >= 50) {
+        lastVolSentAt = now;
+        sendCmd('SET/TRACK/' + trackId + '/VOL/' + v.toFixed(5), false);
+      }
+    }
+
+    function onVolEnd(trackId, sliderVal) {
+      const v = sliderToVol(sliderVal);
+      sendCmd('SET/TRACK/' + trackId + '/VOL/' + v.toFixed(5), true);
+      setTimeout(() => { if (draggingTrackId === trackId) draggingTrackId = null; }, 220);
+    }
+
+    function buildTrackHtml(t) {
+      const isFolder = (t.flags & 1) !== 0;
+      const sliderVal = volToSlider(t.vol);
+      return `
+        <div class="track-row ${isFolder ? 'folder' : ''}" id="trk-row-${t.id}">
+          <div class="track-top">
+            <div class="track-title"><span class="track-num">${t.id === 0 ? 'M' : t.id}</span>${isFolder ? '📁 ' : ''}${t.name}</div>
+            <div class="track-controls">
+              ${t.id > 0 ? `
+                <div class="pan-group">
+                  <button class="pan-btn" id="trk-panL-${t.id}" onclick="setTrackPan(${t.id}, -1)">L</button>
+                  <button class="pan-btn" id="trk-panC-${t.id}" onclick="setTrackPan(${t.id}, 0)">C</button>
+                  <button class="pan-btn" id="trk-panR-${t.id}" onclick="setTrackPan(${t.id}, 1)">R</button>
+                </div>
+                <button class="mini-btn" id="trk-solo-${t.id}" onclick="sendCmd('SET/TRACK/${t.id}/SOLO/-1')">SOLO</button>
+              ` : ''}
+              <button class="mini-btn" id="trk-mute-${t.id}" onclick="sendCmd('SET/TRACK/${t.id}/MUTE/-1')">MUTE</button>
+            </div>
+          </div>
+          <div class="vol-row">
+            <div class="vol-slider-wrap">
+              <div class="vol-zero-mark" title="0.0 dB"></div>
+              <input type="range" class="vol-slider" id="trk-vol-${t.id}" min="0" max="1000" step="1" value="${sliderVal}"
+                onpointerdown="onVolStart(${t.id})"
+                ontouchstart="onVolStart(${t.id})"
+                oninput="onVolInput(${t.id}, this.value)"
+                onchange="onVolEnd(${t.id}, this.value)"
+                onpointerup="onVolEnd(${t.id}, this.value)" />
+            </div>
+            <button class="vol-db" id="trk-db-${t.id}" onclick="resetTrackVolumeZeroDb(${t.id})" title="Toque para voltar a 0.0 dB">${volToDb(t.vol)}</button>
+          </div>
+        </div>`;
+    }
+
+    function renderMixerInPlace() {
+      const sig = tracks.map(t => `${t.id}:${t.name}:${t.flags & 1}`).join('|');
+      if (sig !== lastTrackSignature) {
+        lastTrackSignature = sig;
+        const master = tracks.find(t => t.id === 0);
+        document.getElementById('master-container').innerHTML = master ? buildTrackHtml(master) : '';
+        const regulars = tracks.filter(t => t.id > 0);
+        document.getElementById('tracks-container').innerHTML = regulars.map(buildTrackHtml).join('');
+      }
+
+      tracks.forEach(t => {
+        const isMuted = (t.flags & 8) !== 0;
+        const isSolo = (t.flags & 16) !== 0;
+
+        const muteBtn = document.getElementById('trk-mute-' + t.id);
+        if (muteBtn) muteBtn.className = 'mini-btn ' + (isMuted ? 'mute-on' : '');
+
+        if (t.id > 0) {
+          const soloBtn = document.getElementById('trk-solo-' + t.id);
+          if (soloBtn) soloBtn.className = 'mini-btn ' + (isSolo ? 'solo-on' : '');
+
+          const pL = document.getElementById('trk-panL-' + t.id);
+          const pC = document.getElementById('trk-panC-' + t.id);
+          const pR = document.getElementById('trk-panR-' + t.id);
+          if (pL && pC && pR) {
+            pL.className = 'pan-btn ' + (t.pan <= -0.5 ? 'active' : '');
+            pC.className = 'pan-btn ' + (t.pan > -0.5 && t.pan < 0.5 ? 'active' : '');
+            pR.className = 'pan-btn ' + (t.pan >= 0.5 ? 'active' : '');
+          }
+        }
+
+        if (draggingTrackId !== t.id) {
+          const slider = document.getElementById('trk-vol-' + t.id);
+          const dbLbl = document.getElementById('trk-db-' + t.id);
+          if (slider) slider.value = volToSlider(t.vol);
+          if (dbLbl) dbLbl.textContent = volToDb(t.vol);
+        }
+      });
+    }
+
+    function parseReaperResponse(text) {
+      const lines = text.split('\n');
+      const newTracks = [], newRegions = [];
+      let gotRegions = false, gotTracks = false, gotExtTabs = false;
+
+      lines.forEach(line => {
+        const p = line.split('\t');
+        if (p[0] === 'TRANSPORT') {
+          playState = parseInt(p[1], 10) || 0;
+          playPos = parseFloat(p[2]) || 0;
+          repeatState = parseInt(p[3], 10) || 0;
+          const beatStr = p[4] || '1.1';
+          document.getElementById('time-pos').textContent = fmtTime(playPos);
+          document.getElementById('beat-pos').textContent = 'Comp. ' + beatStr.split('.').slice(0, 2).join('.');
+          const dot = document.getElementById('conn-dot');
+          const isPlaying = (playState & 1) !== 0;
+          const isPaused = (playState & 2) !== 0;
+          dot.className = 'dot ' + (isPlaying ? 'playing' : '');
+          document.getElementById('conn-text').textContent = isPlaying ? 'TOCANDO' : (isPaused ? 'PAUSADO' : 'CONECTADO');
+          const btnPause = document.getElementById('btn-pause');
+          if (btnPause) {
+            btnPause.className = 'btn ' + (isPaused ? 'btn-active' : '');
+            btnPause.textContent = isPaused ? '❚❚ PAUSADO' : '❚❚ PAUSE';
+          }
+          const btnRep = document.getElementById('btn-repeat');
+          btnRep.className = 'btn ' + (repeatState ? 'btn-active' : '');
+          btnRep.textContent = repeatState ? '⟳ LOOP: ON' : '⟳ LOOP';
+        } else if (p[0] === 'TRACK') {
+          gotTracks = true;
+          newTracks.push({
+            id: parseInt(p[1], 10) || 0,
+            name: p[2] || ('Track ' + p[1]),
+            flags: parseInt(p[3], 10) || 0,
+            vol: parseFloat(p[4]) || 0,
+            pan: parseFloat(p[5]) || 0
+          });
+        } else if (p[0] === 'REGION') {
+          gotRegions = true;
+          newRegions.push({
+            name: p[1] || ('Região ' + p[2]),
+            id: parseInt(p[2], 10) || 0,
+            start: parseFloat(p[3]) || 0,
+            end: parseFloat(p[4]) || 0
+          });
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'FADEOUT_STATE') {
+          const isFading = (p[3] || '').trim() === '1';
+          const btnFade = document.getElementById('btn-fadeout');
+          if (btnFade) {
+            btnFade.className = 'btn ' + (isFading ? 'btn-active' : '');
+            btnFade.textContent = isFading ? '↘ FADING (5s)...' : '↘ FADE OUT (5s)';
+          }
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'PROJ_STATE') {
+          updateRemoteProjStateUi(decodeURIComponent(p[3] || ''));
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'CHORD_TXT') {
+          const rawC = (p[3] || '').replace(/\\n/g, '\n');
+          onReceiveLuaChordTxt(rawC);
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'LYRICS') {
+          const rawLyr = (p[3] || '');
+          const partsLyr = rawLyr.split('|||');
+          const curTxt = (partsLyr[0] || '').replace(/\\n/g, '\n').trim();
+          const nxtTxt = (partsLyr[1] || '').replace(/\\n/g, '\n').trim();
+          updateLyricsDisplay(curTxt, nxtTxt);
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'TABS') {
+          gotExtTabs = true;
+          const raw = (p[3] || '').trim();
+          if (raw) {
+            projectTabs = raw.split('|').map(item => {
+              const parts = item.split(':');
+              return {
+                idx: parseInt(parts[0], 10) || 0,
+                active: parts[1] === '1',
+                name: parts.slice(2).join(':') || 'Projeto'
+              };
+            });
+          } else {
+            projectTabs = [];
+          }
+        }
+      });
+
+      if (gotTracks) { tracks = newTracks; renderQuickMutes(); renderMixerInPlace(); }
+      if (gotRegions) { regions = newRegions.sort((a, b) => a.start - b.start); }
+      if (gotExtTabs) { renderPlaylistTabs(); }
+      renderRegions();
+    }
+
+    function updateLyricsDisplay(curTxt, nxtTxt) {
+      const displayCur = curTxt || (nxtTxt ? '— (Aguardando entrada) —' : 'Sem letra na track "Lyrics"');
+      const displayNxt = nxtTxt ? ('Próxima: ' + nxtTxt) : '';
+      const elCur = document.getElementById('lyrics-cur-text');
+      const elNxt = document.getElementById('lyrics-next-text');
+      if (elCur) elCur.textContent = displayCur;
+      if (elNxt) {
+        elNxt.textContent = displayNxt;
+        elNxt.style.display = displayNxt ? 'block' : 'none';
+      }
+      const fsCur = document.getElementById('lyrics-fs-cur-text');
+      const fsNxt = document.getElementById('lyrics-fs-next-text');
+      if (fsCur) fsCur.textContent = displayCur;
+      if (fsNxt) {
+        fsNxt.textContent = displayNxt;
+        fsNxt.style.display = displayNxt ? 'block' : 'none';
+      }
+    }
+
+    function toggleLyricsFullscreen(open) {
+      const ov = document.getElementById('lyrics-fs-overlay');
+      if (!ov) return;
+      ov.classList.toggle('open', !!open);
+      if (open && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (!open && document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function applyDoxaStandardNow() {
+      sendCmd('SET/EXTSTATE/DOXA_PLAYLIST/APPLY_STD/1', true);
+      showMidiToast('⚡ Padrão R/L + loopMIDI aplicado!');
+    }
+
+    let pollTick = 0;
+    function refreshAll() {
+      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE', { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+        .then(txt => { consecutivePollErrors = 0; try { parseReaperResponse(txt); } catch (e) { console.error(e); } })
+        .catch(() => {
+          consecutivePollErrors++;
+          if (consecutivePollErrors >= 3) {
+            document.getElementById('conn-dot').className = 'dot offline';
+            document.getElementById('conn-text').textContent = 'Desconectado';
+          }
+        });
+    }
+
+    let consecutivePollErrors = 0;
+    function pollLoop() {
+      pollTick++;
+      const req = (pollTick % 5 === 1)
+        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE'
+        : '/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE';
+      fetch(req, { cache: 'no-store' })
+        .then(r => {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.text();
+        })
+        .then(txt => {
+          consecutivePollErrors = 0;
+          try { parseReaperResponse(txt); } catch (e) { console.error('DOXA Remote parse error:', e); }
+        })
+        .catch(() => {
+          consecutivePollErrors++;
+          if (consecutivePollErrors >= 3) {
+            document.getElementById('conn-dot').className = 'dot offline';
+            document.getElementById('conn-text').textContent = 'Desconectado';
+          }
+        })
+        .finally(() => setTimeout(pollLoop, 250));
+    }
+
+
+    function sendProjCmd(cmd) {
+      const payload = Date.now() + ':' + cmd;
+      sendCmd('SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/' + encodeURIComponent(payload), false);
+      showMidiToast('📺 Telão: ' + cmd.replace('THEME:', 'Tema '));
+    }
+
+    function updateRemoteProjStateUi(rawVal) {
+      if (!rawVal) return;
+      const parts = String(rawVal).split('|');
+      const mode = (parts[0] || '').toUpperCase();
+      const followLyr = parts[2] === '1';
+      const isExp = parts[3] === '1';
+      const preview = parts.slice(4).join('|');
+
+      const badge = document.getElementById('rem-proj-live-badge');
+      const prevEl = document.getElementById('rem-proj-live-preview');
+      const bReaper = document.getElementById('rem-proj-btn-reaper');
+      const bExp = document.getElementById('rem-proj-btn-exp');
+      if (badge) badge.textContent = mode || 'CONECTADO';
+      if (prevEl && preview) prevEl.textContent = '📺 No Telão: ' + preview;
+      if (bReaper) bReaper.className = 'btn ' + (followLyr ? 'btn-active' : '');
+      if (bExp) bExp.className = 'btn ' + (isExp ? 'btn-active' : '');
+    }
+
+    function triggerFadeOut5s() {
+      sendCmd('SET/EXTSTATE/DOXA_PLAYLIST/FADEOUT/5', true);
+      showMidiToast('↘ Fade Out 5s iniciado...');
+    }
+
+    // =========================================================================
+    // CONTINUOUS PADS (12 TONS CROMÁTICOS — WEB AUDIO API 100% OFFLINE)
+    // =========================================================================
+    const PAD_KEYS = [
+      { k: 'C',  rel: 'Am',  f: 130.81 }, { k: 'C#', rel: 'Bbm', f: 138.59 },
+      { k: 'D',  rel: 'Bm',  f: 146.83 }, { k: 'Eb', rel: 'Cm',  f: 155.56 },
+      { k: 'E',  rel: 'C#m', f: 164.81 }, { k: 'F',  rel: 'Dm',  f: 174.61 },
+      { k: 'F#', rel: 'Ebm', f: 185.00 }, { k: 'G',  rel: 'Em',  f: 196.00 },
+      { k: 'Ab', rel: 'Fm',  f: 207.65 }, { k: 'A',  rel: 'F#m', f: 220.00 },
+      { k: 'Bb', rel: 'Gm',  f: 233.08 }, { k: 'B',  rel: 'G#m', f: 246.94 }
+    ];
+    let padCtx = null, padFilter = null, padMasterGain = null, padCurrentVoice = null;
+    let padActiveKey = null, padVol = 0.75, padCutoff = 1100, padTimbre = 'warm';
+
+    function renderRemotePadGrid() {
+      const grid = document.getElementById('remote-pad-grid');
+      if (!grid) return;
+      grid.innerHTML = PAD_KEYS.map(item => `
+        <button class="pad-key ${padActiveKey === item.k ? 'active' : ''}" id="rpad-${item.k.replace('#','s')}" onclick="toggleRemotePadKey('${item.k}')">
+          <strong>${item.k}</strong>
+          <span>${item.rel}</span>
+        </button>
+      `).join('');
+      const st = document.getElementById('pad-status-txt');
+      if (st) st.textContent = padActiveKey ? ('TOCANDO: ' + padActiveKey) : 'OFF';
+    }
+
+    function ensureRemotePadAudio() {
+      if (!padCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        padCtx = new AC();
+        padFilter = padCtx.createBiquadFilter();
+        padFilter.type = 'lowpass';
+        padFilter.frequency.value = padCutoff;
+        padFilter.Q.value = 0.7;
+        padMasterGain = padCtx.createGain();
+        padMasterGain.gain.value = padVol;
+        padFilter.connect(padMasterGain);
+        padMasterGain.connect(padCtx.destination);
+      }
+      if (padCtx.state === 'suspended') padCtx.resume().catch(() => {});
+      return padCtx;
+    }
+
+    function fadeOutRemoteVoice(voice, durSec) {
+      if (!voice || !padCtx) return;
+      const now = padCtx.currentTime;
+      const d = Math.max(0.3, durSec || 3.0);
+      try {
+        voice.gain.gain.cancelScheduledValues(now);
+        voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
+        voice.gain.gain.linearRampToValueAtTime(0.0001, now + d);
+        setTimeout(() => {
+          (voice.oscs || []).forEach(o => { try { o.stop(); o.disconnect(); } catch (e) {} });
+          try { voice.gain.disconnect(); } catch (e) {}
+        }, d * 1000 + 150);
+      } catch (e) {}
+    }
+
+    function toggleRemotePadKey(keyName) {
+      if (padActiveKey === keyName) {
+        stopRemotePad();
+        return;
+      }
+      const ctx = ensureRemotePadAudio();
+      if (!ctx) return;
+      const item = PAD_KEYS.find(x => x.k === keyName);
+      if (!item) return;
+
+      const prevVoice = padCurrentVoice;
+      const voiceGain = ctx.createGain();
+      const now = ctx.currentTime;
+      const fadeSec = 3.2;
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(1.0, now + fadeSec);
+      voiceGain.connect(padFilter);
+
+      const shimmerAmt = padTimbre === 'shimmer' ? 0.65 : (padTimbre === 'deep' ? 0.08 : 0.25);
+      const ratios = [0.5, 1.0, 1.4983, 2.0, 2.5198];
+      const detunes = [-8, 7, -5, 9, -11];
+      const oscs = [];
+
+      ratios.forEach((r, idx) => {
+        const o1 = ctx.createOscillator();
+        const o2 = ctx.createOscillator();
+        const g = ctx.createGain();
+        o1.type = idx === 0 ? 'sine' : 'sawtooth';
+        o2.type = idx >= 3 ? 'triangle' : 'sawtooth';
+        o1.frequency.value = item.f * r;
+        o2.frequency.value = item.f * r;
+        o1.detune.value = detunes[idx];
+        o2.detune.value = -detunes[idx];
+        g.gain.value = idx === 0 ? 0.28 : (idx >= 3 ? 0.14 * (0.4 + shimmerAmt) : 0.20);
+        o1.connect(g); o2.connect(g); g.connect(voiceGain);
+        o1.start(now); o2.start(now);
+        oscs.push(o1, o2);
+      });
+
+      padCurrentVoice = { key: keyName, gain: voiceGain, oscs };
+      padActiveKey = keyName;
+      if (prevVoice) fadeOutRemoteVoice(prevVoice, fadeSec);
+      renderRemotePadGrid();
+    }
+
+    function stopRemotePad() {
+      if (padCurrentVoice) {
+        fadeOutRemoteVoice(padCurrentVoice, 3.0);
+        padCurrentVoice = null;
+      }
+      padActiveKey = null;
+      renderRemotePadGrid();
+    }
+
+    function setRemotePadVolume(v) {
+      padVol = Math.max(0, Math.min(1, Number(v) / 100));
+      const lbl = document.getElementById('pad-vol-pct');
+      if (lbl) lbl.textContent = Math.round(padVol * 100) + '%';
+      if (padMasterGain && padCtx) padMasterGain.gain.setTargetAtTime(padVol, padCtx.currentTime, 0.05);
+    }
+
+    function setRemotePadCutoff(hz) {
+      padCutoff = Math.max(250, Math.min(4500, Number(hz) || 1100));
+      if (padFilter && padCtx) padFilter.frequency.setTargetAtTime(padCutoff, padCtx.currentTime, 0.05);
+    }
+
+    function onChangeRemotePadTimbre(val) {
+      padTimbre = val;
+      const defaultCut = val === 'shimmer' ? 2100 : (val === 'deep' ? 520 : 1100);
+      const sl = document.getElementById('remote-pad-cutoff');
+      if (sl) sl.value = defaultCut;
+      setRemotePadCutoff(defaultCut);
+      if (padActiveKey) {
+        const k = padActiveKey;
+        padActiveKey = null;
+        toggleRemotePadKey(k);
+      }
+    }
+
+      // =========================================================================
+    // FIXAR TRANSPORTE + MINIMIZAR SEÇÕES + TELEPROMPTER DE CIFRAS (.TXT)
+    // =========================================================================
+    let transportPinned = true;
+    let collapsedCards = {};
+    let activeTpTab = 'lyrics';
+    let remoteChordRawTxt = '';
+    let remoteChordLuaTxt = '';
+    let remoteChordShift = 0;
+    let remoteChordFontSize = 14;
+    let remoteChordScrollTimer = null;
+    let lastActiveSongKey = '';
+
+    const R_NOTES_SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const R_NOTES_FLAT  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+    const R_ENHARMONIC  = { 'B#':'C', 'E#':'F', 'Cb':'B', 'Fb':'E' };
+
+    function loadLayoutPrefs() {
+      try {
+        const p = localStorage.getItem('doxa_remote_pin_transport');
+        if (p !== null) transportPinned = (p === '1');
+        const c = localStorage.getItem('doxa_remote_collapsed_cards');
+        if (c) collapsedCards = JSON.parse(c) || {};
+      } catch (e) {}
+      applyPinTransportUi();
+      Object.keys(collapsedCards).forEach(k => applyCardCollapseUi(k));
+    }
+
+    function togglePinTransport() {
+      transportPinned = !transportPinned;
+      try { localStorage.setItem('doxa_remote_pin_transport', transportPinned ? '1' : '0'); } catch (e) {}
+      applyPinTransportUi();
+    }
+
+    function applyPinTransportUi() {
+      const card = document.getElementById('card-transport');
+      const btn = document.getElementById('btn-pin-transport');
+      if (card) card.classList.toggle('pinned-transport', transportPinned);
+      if (btn) {
+        btn.textContent = transportPinned ? '📌 Fixo' : '📌 Solto';
+        btn.style.borderColor = transportPinned ? 'var(--gold-bright)' : 'rgba(255,255,255,0.18)';
+        btn.style.color = transportPinned ? 'var(--gold-bright)' : 'var(--silver)';
+      }
+    }
+
+    function toggleCardCollapse(key) {
+      collapsedCards[key] = !collapsedCards[key];
+      try { localStorage.setItem('doxa_remote_collapsed_cards', JSON.stringify(collapsedCards)); } catch (e) {}
+      applyCardCollapseUi(key);
+    }
+
+    function applyCardCollapseUi(key) {
+      const card = document.getElementById('card-' + key);
+      const btn = document.getElementById('colbtn-' + key);
+      const isCol = !!collapsedCards[key];
+      if (card) card.classList.toggle('collapsed', isCol);
+      if (btn) btn.textContent = isCol ? '▸' : '▾';
+    }
+
+    function toggleCollapseAllCards() {
+      const keys = ['teleprompter', 'projecao', 'playlist', 'regions', 'quick', 'pads', 'mixer'];
+      const anyOpen = keys.some(k => !collapsedCards[k]);
+      keys.forEach(k => {
+        collapsedCards[k] = anyOpen;
+        applyCardCollapseUi(k);
+      });
+      try { localStorage.setItem('doxa_remote_collapsed_cards', JSON.stringify(collapsedCards)); } catch (e) {}
+      const b = document.getElementById('btn-collapse-all');
+      if (b) b.textContent = anyOpen ? '▸ Expandir' : '▾ Seções';
+    }
+
+    function switchTeleprompterTab(tab) {
+      activeTpTab = tab;
+      const isChords = (tab === 'chords');
+      document.getElementById('tp-tab-lyrics')?.classList.toggle('active', !isChords);
+      document.getElementById('tp-tab-chords')?.classList.toggle('active', isChords);
+      document.getElementById('fs-tab-lyrics')?.classList.toggle('active', !isChords);
+      document.getElementById('fs-tab-chords')?.classList.toggle('active', isChords);
+
+      const pLyr = document.getElementById('tp-panel-lyrics');
+      const pChd = document.getElementById('tp-panel-chords');
+      if (pLyr) pLyr.style.display = isChords ? 'none' : 'block';
+      if (pChd) pChd.style.display = isChords ? 'block' : 'none';
+
+      const fsLyr = document.getElementById('fs-body-lyrics');
+      const fsChd = document.getElementById('fs-body-chords');
+      const fsCtrls = document.getElementById('fs-chord-controls');
+      if (fsLyr) fsLyr.style.display = isChords ? 'none' : 'flex';
+      if (fsChd) fsChd.style.display = isChords ? 'block' : 'none';
+      if (fsCtrls) fsCtrls.style.display = isChords ? 'inline-flex' : 'none';
+
+      if (isChords) renderRemoteChordViewer();
+    }
+
+    function getCurrentActiveSongStorageKey() {
+      const active = projectTabs.find(t => t.active);
+      const name = active ? active.name : 'default';
+      return 'doxa_remote_chord_' + name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    }
+
+    function onReceiveLuaChordTxt(txt) {
+      const curKey = getCurrentActiveSongStorageKey();
+      const songChanged = (curKey !== lastActiveSongKey);
+      if (songChanged) {
+        lastActiveSongKey = curKey;
+        remoteChordShift = 0;
+        let savedLocal = '';
+        try { savedLocal = localStorage.getItem(curKey) || ''; } catch (e) {}
+        remoteChordLuaTxt = txt || '';
+        remoteChordRawTxt = savedLocal || remoteChordLuaTxt;
+        renderRemoteChordViewer();
+      } else if (txt && txt !== remoteChordLuaTxt) {
+        remoteChordLuaTxt = txt;
+        let savedLocal = '';
+        try { savedLocal = localStorage.getItem(curKey) || ''; } catch (e) {}
+        if (!savedLocal) {
+          remoteChordRawTxt = txt;
+          renderRemoteChordViewer();
+        }
+      }
+    }
+
+    function loadRemoteChordTxtFile(input) {
+      if (!input.files || !input.files[0]) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const content = String(e.target.result || '').trim();
+        if (!content) return;
+        remoteChordRawTxt = content;
+        remoteChordShift = 0;
+        try { localStorage.setItem(getCurrentActiveSongStorageKey(), content); } catch (err) {}
+        switchTeleprompterTab('chords');
+        renderRemoteChordViewer();
+        showMidiToast('🎸 Cifra .TXT carregada!');
+      };
+      reader.readAsText(input.files[0], 'UTF-8');
+      input.value = '';
+    }
+
+    function pasteRemoteChordTxt() {
+      const txt = prompt('Cole a cifra em texto (.TXT) para esta música:', remoteChordRawTxt || '');
+      if (txt === null) return;
+      remoteChordRawTxt = txt.trim();
+      remoteChordShift = 0;
+      try { localStorage.setItem(getCurrentActiveSongStorageKey(), remoteChordRawTxt); } catch (e) {}
+      switchTeleprompterTab('chords');
+      renderRemoteChordViewer();
+    }
+
+    function rIsChordToken(w) {
+      const c = String(w || '').replace(/^[(\[]+|[)\],.;:]+$/g, '');
+      return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?$/.test(c);
+    }
+
+    function rIsChordLine(line) {
+      const tr = line.trim();
+      if (!tr) return false;
+      const clean = tr.replace(/\[.*?\]|\(.*?x\)/gi, ' ').trim();
+      if (!clean) return false;
+      const toks = clean.split(/\s+/).filter(Boolean);
+      if (!toks.length) return false;
+      return (toks.filter(rIsChordToken).length / toks.length) >= 0.6;
+    }
+
+    function rTransposeNote(note, semi) {
+      const cl = R_ENHARMONIC[note] || note;
+      let idx = R_NOTES_SHARP.indexOf(cl);
+      if (idx === -1) idx = R_NOTES_FLAT.indexOf(cl);
+      if (idx === -1) return note;
+      const ni = (idx + (semi % 12) + 12) % 12;
+      return (note.includes('b') || [1,3,8,10].includes(ni)) ? R_NOTES_FLAT[ni] : R_NOTES_SHARP[ni];
+    }
+
+    function rTransposeChord(tok, semi) {
+      if (!semi) return tok;
+      return String(tok).replace(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/, (_, root, suf, bass) => {
+        return rTransposeNote(root, semi) + (suf || '') + (bass ? '/' + rTransposeNote(bass.slice(1), semi) : '');
+      });
+    }
+
+    function normalizeSectionKeyRemote(s) {
+      return String(s || '')
+        .toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[\[\]():\-]/g, ' ')
+        .replace(/\b(2x|3x|4x|final|parte)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function formatRemoteChordHtml(raw, semi) {
+      if (!raw) return 'Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt na pasta do projeto/Cifras ou use "📂 Abrir .TXT" / "📋 Colar Cifra".';
+      return raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(line => {
+        const esc = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        if (/^\s*(\[.*?\]|(?:intro|introducao|introdução|verso\s*\d*|primeira\s+parte|segunda\s+parte|pré-refrão|pre-refrao|refrão|refrao|coro|ponte|bridge|instrumental|solo|interl[uú]dio|final)\s*:?)\s*$/i.test(esc)) {
+          const cleanSec = esc.replace(/[\[\]]/g, '').trim();
+          const secNorm = normalizeSectionKeyRemote(cleanSec);
+          return `<span class="ch-sec" data-sec-norm="${secNorm}">${cleanSec}</span>`;
+        }
+        if (rIsChordLine(line)) {
+          return esc.replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],/|-])/g, m => {
+            if (!rIsChordToken(m)) return m;
+            return `<span class="ch-chord">${rTransposeChord(m, semi)}</span>`;
+          });
+        }
+        return esc;
+      }).join('\n');
+    }
+
+    function renderRemoteChordViewer() {
+      const lbl = document.getElementById('chord-shift-lbl');
+      if (lbl) lbl.textContent = remoteChordShift === 0 ? 'Original' : ((remoteChordShift > 0 ? '+' : '') + remoteChordShift + ' st');
+      const html = formatRemoteChordHtml(remoteChordRawTxt, remoteChordShift);
+      const box = document.getElementById('remote-chord-viewer');
+      const fsBox = document.getElementById('fs-body-chords');
+      if (box) { box.style.fontSize = remoteChordFontSize + 'px'; box.innerHTML = html; }
+      if (fsBox) { fsBox.style.fontSize = (remoteChordFontSize + 4) + 'px'; fsBox.innerHTML = html; }
+    }
+
+    function shiftRemoteChordKey(delta) {
+      remoteChordShift += delta;
+      renderRemoteChordViewer();
+    }
+
+    function changeRemoteChordFont(delta) {
+      remoteChordFontSize = Math.max(10, Math.min(28, remoteChordFontSize + delta));
+      renderRemoteChordViewer();
+    }
+
+    function toggleRemoteChordAutoScroll() {
+      const b1 = document.getElementById('btn-chord-scroll');
+      const b2 = document.getElementById('btn-fs-chord-scroll');
+      if (remoteChordScrollTimer) {
+        clearInterval(remoteChordScrollTimer);
+        remoteChordScrollTimer = null;
+        if (b1) b1.textContent = '⇣ Scroll: OFF';
+        if (b2) b2.textContent = '⇣ Scroll';
+      } else {
+        remoteChordScrollTimer = setInterval(() => {
+          const ov = document.getElementById('lyrics-fs-overlay');
+          const target = (ov && ov.classList.contains('open'))
+            ? document.getElementById('fs-body-chords')
+            : document.getElementById('remote-chord-viewer');
+          if (target) target.scrollBy({ top: 1, behavior: 'auto' });
+        }, 55);
+        if (b1) b1.textContent = '⇣ Scroll: ON';
+        if (b2) b2.textContent = '⇣ Scroll: ON';
+      }
+    }
+
+
+    let chordFollowRegionEnabled = true;
+    let lastGuidedRegionKey = '';
+
+    function toggleChordFollowRegion() {
+      chordFollowRegionEnabled = !chordFollowRegionEnabled;
+      const b = document.getElementById('btn-chord-follow-rgn');
+      if (b) {
+        b.textContent = chordFollowRegionEnabled ? '⚡ Região: ON' : '⚡ Região: OFF';
+        b.style.borderColor = chordFollowRegionEnabled ? 'var(--gold-bright)' : 'rgba(255,255,255,0.16)';
+        b.style.color = chordFollowRegionEnabled ? 'var(--gold-bright)' : 'var(--silver)';
+      }
+    }
+
+    function syncChordTeleprompterToRegion(curIdx, regionName) {
+      if (!chordFollowRegionEnabled || activeTpTab !== 'chords' || !remoteChordRawTxt) return;
+      const rKey = curIdx + ':' + regionName;
+      if (rKey === lastGuidedRegionKey) return;
+      lastGuidedRegionKey = rKey;
+
+      const targetNorm = normalizeSectionKeyRemote(regionName);
+      if (!targetNorm) return;
+      const hasExplicitNum = /\d+$/.test(targetNorm);
+      const baseNorm = targetNorm.replace(/\s*\d+$/, '').trim();
+
+      // Conta qual ocorrência (1ª, 2ª, 3ª...) desta região é na timeline do REAPER
+      let occurrenceIdx = 0;
+      for (let i = 0; i < curIdx; i++) {
+        if (regions[i] && normalizeSectionKeyRemote(regions[i].name).replace(/\s*\d+$/, '').trim() === baseNorm) {
+          occurrenceIdx++;
+        }
+      }
+
+      ['remote-chord-viewer', 'fs-body-chords'].forEach(boxId => {
+        const box = document.getElementById(boxId);
+        if (!box) return;
+        const secs = Array.from(box.querySelectorAll('.ch-sec'));
+        if (!secs.length) return;
+        secs.forEach(el => el.classList.remove('ch-sec-live'));
+
+        let match = null;
+        // 1. Se a região já tem número (ex: "verso 2"), busca correspondência exata
+        if (hasExplicitNum) {
+          match = secs.find(el => (el.getAttribute('data-sec-norm') || '') === targetNorm);
+        }
+        // 2. Se não tem número ou não achou exato, busca pela N-ésima ocorrência (ex: 2º "verso" -> "[Verso 2]" ou 2º "[Verso]")
+        if (!match) {
+          const numberedTarget = baseNorm + ' ' + (occurrenceIdx + 1);
+          match = secs.find(el => (el.getAttribute('data-sec-norm') || '') === numberedTarget);
+        }
+        if (!match) {
+          const baseMatches = secs.filter(el => {
+            const sn = (el.getAttribute('data-sec-norm') || '').replace(/\s*\d+$/, '').trim();
+            return sn && (sn === baseNorm || sn.includes(baseNorm) || baseNorm.includes(sn));
+          });
+          if (baseMatches.length > 0) {
+            match = baseMatches[Math.min(occurrenceIdx, baseMatches.length - 1)];
+          }
+        }
+        if (match) {
+          match.classList.add('ch-sec-live');
+          const boxRect = box.getBoundingClientRect();
+          if (boxRect.height > 0) {
+            match.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      });
+    }
+
+    loadLayoutPrefs();
+
+    renderRemotePadGrid();
+    loadHolyricsCfg();
+    renderPlaylistTabs();
+    pollLoop();
+  </script>
+</body>
+</html>
