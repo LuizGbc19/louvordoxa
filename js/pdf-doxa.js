@@ -28,7 +28,7 @@ function cleanAndStandardizeChordTxt(raw) {
       out.push(rtrim);
     }
   });
-  return out.join("\n").trim();
+  return out.join("\n").replace(/^\n+|\s+$/g, "");
 }
 
 function cleanAndStandardizeSongTxtEditor() {
@@ -93,13 +93,28 @@ function isSectionHeaderLinePdf(line) {
   return /^(\[.*?\]|(?:intro|introdu[cç][aã]o|verso\s*\d*|primeira\s+parte|segunda\s+parte|terceira\s+parte|pr[eé]-?refr[aã]o|refr[aã]o(?:\s+final)?|ponte(?:\s*\(.*?\))?|instrumental|solo|interl[uú]dio|final)\s*:?)$/i.test(tr);
 }
 
+function sanitizePdfLineKeepIndent(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/\t/g, "    ")
+    .replace(/\u00A0/g, " ")
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2022]/g, "-")
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "")
+    .replace(/\s+$/, "");
+}
+
 function transposePlainChordLineForPdf(line, semitones) {
   if (!semitones) return line;
-  return String(line).replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],\/|-])/g, m => {
-    if (!isMusicalChordToken(m)) return m;
+  return String(line).replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)([ ]*)(?=\s|$|[)\],\/|-])/g, (full, m, spaces) => {
+    if (!isMusicalChordToken(m)) return full;
     const tr = transposeChordToken(m, semitones);
-    if (tr.length < m.length) return tr + " ".repeat(m.length - tr.length);
-    return tr;
+    const diff = tr.length - m.length;
+    if (diff < 0) return tr + " ".repeat(-diff) + spaces;
+    if (diff > 0 && spaces.length > diff) return tr + spaces.slice(diff);
+    return tr + spaces;
   });
 }
 
@@ -138,9 +153,9 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
       return { type: "section", text: sanitizePdfWinAnsi(plain.replace(/[\[\]]/g, "").trim()).toUpperCase() };
     }
     if (isChordLine(plain)) {
-      return { type: "chord", text: sanitizePdfWinAnsi(transposePlainChordLineForPdf(plain, semitones)) };
+      return { type: "chord", text: sanitizePdfLineKeepIndent(transposePlainChordLineForPdf(plain, semitones)) };
     }
-    return { type: "lyric", text: sanitizePdfWinAnsi(plain) };
+    return { type: "lyric", text: sanitizePdfLineKeepIndent(plain) };
   });
 
   // Decide automaticamente 1 ou 2 colunas (<= 44 linhas -> 1 coluna ampla; > 44 -> 2 colunas equilibradas)
@@ -342,22 +357,42 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
       curP.page.drawText(secText, { x: xBase + 7, y: y + 0.5, size: secSize, font: fontHelvBold, color: colGoldDark });
       y -= (lineH + 4);
     } else if (item.type === "chord") {
-      // Nunca corta acordes: se a linha for ligeiramente maior que a coluna, ajusta a fonte apenas nesta linha
-      let cSize = fontSize;
-      const cW = fontMonoBold.widthOfTextAtSize(item.text, cSize);
-      if (cW > colW - 2) cSize = Math.max(5.4, cSize * ((colW - 2) / cW));
-      curP.page.drawText(item.text, { x: xBase, y: y, size: cSize, font: fontMonoBold, color: colRed });
-      y -= lineH;
+      const nextItem = parsedLines[i + 1];
+      if (nextItem && nextItem.type === "lyric") {
+        // Desenha o par (Acorde + Letra) com EXATAMENTE o mesmo tamanho Courier para manter 100% do alinhamento do .TXT
+        if ((y - lineH * 2) < curP.bottomLimitY) {
+          advanceColumnOrPage();
+        }
+        const xPair = M + (colIdx === 1 ? (colW + colGap) : 0);
+        const cW = fontMonoBold.widthOfTextAtSize(item.text, fontSize);
+        const lW = fontMono.widthOfTextAtSize(nextItem.text, fontSize);
+        const maxPairW = Math.max(cW, lW);
+        let pairSize = fontSize;
+        if (maxPairW > colW - 2) {
+          pairSize = Math.max(5.2, fontSize * ((colW - 2) / maxPairW));
+        }
+        curP.page.drawText(item.text, { x: xPair, y: y, size: pairSize, font: fontMonoBold, color: colRed });
+        y -= lineH;
+        curP.page.drawText(nextItem.text, { x: xPair, y: y, size: pairSize, font: fontMono, color: colInk });
+        y -= lineH;
+        i++; // Já desenhou a letra pareada abaixo
+      } else {
+        // Linha de acordes isolada (ex: Intro / Instrumental)
+        let cSize = fontSize;
+        const cW = fontMonoBold.widthOfTextAtSize(item.text, cSize);
+        if (cW > colW - 2) cSize = Math.max(5.2, cSize * ((colW - 2) / cW));
+        curP.page.drawText(item.text, { x: xBase, y: y, size: cSize, font: fontMonoBold, color: colRed });
+        y -= lineH;
+      }
     } else {
-      // Letras: se couber com leve ajuste fino (até -1.1pt) mantém em 1 linha alinhada aos acordes;
-      // caso contrário quebra limpo por palavra (sem nunca cortar palavras no meio!)
+      // Linha de letra sem acorde acima
       const lW = fontMono.widthOfTextAtSize(item.text, fontSize);
       if (lW <= colW - 2) {
         curP.page.drawText(item.text, { x: xBase, y: y, size: fontSize, font: fontMono, color: colInk });
         y -= lineH;
       } else {
         const shrinkSize = fontSize * ((colW - 2) / lW);
-        if (shrinkSize >= Math.max(5.8, fontSize - 1.2)) {
+        if (shrinkSize >= Math.max(5.5, fontSize - 1.5)) {
           curP.page.drawText(item.text, { x: xBase, y: y, size: shrinkSize, font: fontMono, color: colInk });
           y -= lineH;
         } else {

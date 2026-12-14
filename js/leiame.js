@@ -1,5 +1,5 @@
 // ============================================================================
-// DOXA v6.4.0 — ABA "GUIA / LEIA-ME" + ORGANIZAÇÃO ALFABÉTICA DO MENU & HEADER
+// DOXA v6.4.2 — ABA "GUIA / LEIA-ME" + ORGANIZAÇÃO ALFABÉTICA DO MENU & HEADER
 // ============================================================================
 const DOXA_LEIAME_SECTIONS = [
   {
@@ -124,7 +124,7 @@ function ensureLeiameDomAndNav() {
             <i class="fa-solid fa-book-open"></i>
           </div>
           <div>
-            <h2 class="text-base sm:text-lg font-black text-white leading-tight">Guia / Leia-me — Manual Completo do DOXA v6.4.0</h2>
+            <h2 class="text-base sm:text-lg font-black text-white leading-tight">Guia / Leia-me — Manual Completo do DOXA v6.4.2</h2>
             <p class="text-xs text-slate-400">Tudo o que o aplicativo oferece, atalhos de palco e passo a passo de uso</p>
           </div>
         </div>
@@ -182,7 +182,7 @@ function doxaNormalizeMenusAndLayout() {
   // 1. Atualiza versão no cabeçalho do menu lateral
   const menuVer = document.querySelector("#side-drawer span.text-\\[10px\\]");
   if (menuVer && menuVer.textContent.includes("Menu")) {
-    menuVer.textContent = "DOXA v6.4.0";
+    menuVer.textContent = "DOXA v6.4.2";
   }
 
   // 2. Menu Lateral: remove todos os badges exceto Banco de Músicas e Repertórios, e ordena A-Z!
