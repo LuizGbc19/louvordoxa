@@ -158,23 +158,23 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
     return { type: "lyric", text: sanitizePdfLineKeepIndent(plain) };
   });
 
-  // Decide automaticamente 1 ou 2 colunas (<= 44 linhas -> 1 coluna ampla; > 44 -> 2 colunas equilibradas)
-  const useTwoCols = parsedLines.length > 44;
-  const colGapInit = 16;
+  // Decide automaticamente 1 ou 2 colunas (<= 46 linhas -> 1 coluna ampla; > 46 -> 2 colunas legíveis)
+  const useTwoCols = parsedLines.length > 46;
+  const colGapInit = 14;
   const colWInit = useTwoCols ? ((W - M * 2 - colGapInit) / 2) : (W - M * 2);
 
-  // Calcula fonte ideal para caber sem cortar palavras (ajusta entre 6.7pt e 8.1pt em 2 colunas)
-  let fontSize = useTwoCols ? 8.0 : 9.6;
+  // Fontes maiores e mais confortáveis para leitura no palco/impresso!
+  let fontSize = useTwoCols ? 9.1 : 11.2;
   if (useTwoCols) {
     const lengths = parsedLines.filter(l => l.type !== "blank").map(l => l.text.length).sort((a, b) => a - b);
-    const p90Len = lengths.length ? lengths[Math.floor(lengths.length * 0.90)] : 42;
+    const p90Len = lengths.length ? lengths[Math.floor(lengths.length * 0.90)] : 40;
     const charWAt1 = fontMono.widthOfTextAtSize("M", 1);
     if (p90Len > 0) {
       const neededSize = (colWInit - 2) / (p90Len * charWAt1);
-      fontSize = Math.max(6.6, Math.min(8.1, neededSize));
+      fontSize = Math.max(7.8, Math.min(9.4, neededSize));
     }
   }
-  const lineH = useTwoCols ? Math.max(9.8, fontSize * 1.42) : 13.6;
+  const lineH = useTwoCols ? Math.max(11.4, fontSize * 1.40) : 15.2;
   const maxCharsPerLine = Math.max(36, Math.floor((colWInit - 2) / fontMono.widthOfTextAtSize("M", fontSize)));
 
   const displayTom = sanitizePdfWinAnsi(transposeChordToken(info.tom || "-", semitones));
@@ -253,10 +253,10 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
 
     let contentTopY = hdrY - 12;
 
-    // 2. FAIXA DO VERSÍCULO PROPOSTO (na 1ª página)
+    // 2. FAIXA DO VERSÍCULO PROPOSTO (até 4 linhas dinâmicas — nunca corta versículos longos!)
     if (isFirstPage && refText) {
-      const refLines = wrapPdfTextLines(`VERSICULO PROPOSTO: ${refText}`, 96).slice(0, 2);
-      const vBarH = refLines.length > 1 ? 30 : 20;
+      const refLines = wrapPdfTextLines(`VERSICULO PROPOSTO: ${refText}`, 92).slice(0, 4);
+      const vBarH = 12 + (refLines.length * 11.5);
       const vBarY = hdrY - 3 - vBarH;
       page.drawRectangle({
         x: M, y: vBarY, width: W - M * 2, height: vBarH,
@@ -264,8 +264,8 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
       });
       refLines.forEach((rl, rIdx) => {
         page.drawText(rl, {
-          x: M + 10, y: vBarY + vBarH - 13 - (rIdx * 11),
-          size: 8.2, font: rIdx === 0 ? fontHelvBold : fontHelv, color: colGoldDark
+          x: M + 10, y: vBarY + vBarH - 13 - (rIdx * 11.5),
+          size: 8.4, font: rIdx === 0 ? fontHelvBold : fontHelv, color: colGoldDark
         });
       });
       contentTopY = vBarY - 14;
@@ -369,7 +369,7 @@ async function addDoxaStyledSongPagesToPdfDoc(pdfDoc, info, rawChordText, semito
         const maxPairW = Math.max(cW, lW);
         let pairSize = fontSize;
         if (maxPairW > colW - 2) {
-          pairSize = Math.max(5.2, fontSize * ((colW - 2) / maxPairW));
+          pairSize = Math.max(6.2, fontSize * ((colW - 2) / maxPairW));
         }
         curP.page.drawText(item.text, { x: xPair, y: y, size: pairSize, font: fontMonoBold, color: colRed });
         y -= lineH;
@@ -502,14 +502,15 @@ mesclarEBaixarPdfRepertorio = async function(repId, includeEnsaioNotes = true) {
       const headerLine = sanitizePdfWinAnsi(`${idx + 1}. [${it.momento || "Louvor"}] ${info.musica}  (Tom: ${info.tom || "-"}${bpmTxt})`);
       const refText = (info.ref && info.ref !== "-") ? info.ref : "";
 
-      cover.drawRectangle({ x: 36, y: yCur - (refText ? 34 : 18), width: cw - 72, height: refText ? 52 : 34, color: PDFLib.rgb(0.98, 0.97, 0.94), borderColor: PDFLib.rgb(0.79, 0.64, 0.29), borderWidth: 0.8 });
+      const refLines = refText ? wrapPdfTextLines(`Versiculo proposto: ${refText}`, 86).slice(0, 3) : [];
+      const cardH = refText ? (24 + refLines.length * 12) : 34;
+      cover.drawRectangle({ x: 36, y: yCur - (cardH - 18), width: cw - 72, height: cardH, color: PDFLib.rgb(0.98, 0.97, 0.94), borderColor: PDFLib.rgb(0.79, 0.64, 0.29), borderWidth: 0.8 });
       cover.drawText(headerLine.slice(0, 86), { x: 46, y: yCur + 2, size: 10.5, font: fontBold, color: PDFLib.rgb(0.08, 0.08, 0.10) });
       if (refText) {
-        const refLines = wrapPdfTextLines(`Versiculo proposto: ${refText}`, 86).slice(0, 2);
         refLines.forEach((ln, li) => {
-          cover.drawText(ln, { x: 46, y: yCur - 14 - (li * 12), size: 9, font: fontReg, color: PDFLib.rgb(0.45, 0.34, 0.10) });
+          cover.drawText(ln, { x: 46, y: yCur - 13 - (li * 11.5), size: 8.8, font: fontReg, color: PDFLib.rgb(0.45, 0.34, 0.10) });
         });
-        yCur -= 64;
+        yCur -= (cardH + 10);
       } else {
         cover.drawText(sanitizePdfWinAnsi(`Autor: ${info.autor || "DOXA"}`), { x: 46, y: yCur - 13, size: 9, font: fontReg, color: PDFLib.rgb(0.42, 0.42, 0.48) });
         yCur -= 46;

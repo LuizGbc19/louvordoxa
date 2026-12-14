@@ -1555,20 +1555,33 @@
     }
 
     function normalizeSectionKeyRemote(s) {
-      return String(s || '')
+      let n = String(s || '')
         .toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/[\[\]():\-]/g, ' ')
-        .replace(/\b(2x|3x|4x|final|parte)\b/g, ' ')
+        .replace(/[\[\]():\-_.,/]/g, ' ')
+        .replace(/\b(2x|3x|4x|5x|6x|parte)\b/g, ' ')
         .replace(/\s+/g, ' ')
         .trim();
+      // Mapeia sinônimos comuns entre REAPER Regions e Cifras .TXT
+      n = n.replace(/\bintroducao\b/g, 'intro');
+      n = n.replace(/\bpre\s*(?:refrao|coro|chorus)\b/g, 'preref');
+      n = n.replace(/\b(?:refrao|coro|chorus)\b/g, 'refrao');
+      n = n.replace(/\b(?:primeira|1a)\b/g, 'verso 1');
+      n = n.replace(/\b(?:segunda|2a)\b/g, 'verso 2');
+      n = n.replace(/\b(?:terceira|3a)\b/g, 'verso 3');
+      n = n.replace(/\b(?:estrofe|verse)\b/g, 'verso');
+      n = n.replace(/\bbridge\b/g, 'ponte');
+      n = n.replace(/\b(?:interludio|turnaround|espontaneo|ministracao)\b/g, 'instrumental');
+      n = n.replace(/\b(?:outro|encerramento|fim|ending)\b/g, 'final');
+      return n.replace(/\s+/g, ' ').trim();
     }
 
     function formatRemoteChordHtml(raw, semi) {
       if (!raw) return 'Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt na pasta do projeto/Cifras ou use "📂 Abrir .TXT" / "📋 Colar Cifra".';
       return raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(line => {
         const esc = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        if (/^\s*(\[.*?\]|(?:intro|introducao|introdução|verso\s*\d*|primeira\s+parte|segunda\s+parte|pré-refrão|pre-refrao|refrão|refrao|coro|ponte|bridge|instrumental|solo|interl[uú]dio|final)\s*:?)\s*$/i.test(esc)) {
+        const plainSecCheck = line.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (/^(\[.*?\]|(?:intro|introducao|verso|verse|estrofe|primeira\s+parte|segunda\s+parte|terceira\s+parte|pre[\s-]*refrao|pre[\s-]*coro|pre[\s-]*chorus|refrao|coro|chorus|ponte|bridge|instrumental|solo|interludio|turnaround|espontaneo|ministracao|final|outro|encerramento)(?:\s*\d+|\s+final|\s*\(.*?\))?\s*:?)$/i.test(plainSecCheck)) {
           const cleanSec = esc.replace(/[\[\]]/g, '').trim();
           const secNorm = normalizeSectionKeyRemote(cleanSec);
           return `<span class="ch-sec" data-sec-norm="${secNorm}">${cleanSec}</span>`;

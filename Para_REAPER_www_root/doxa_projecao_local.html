@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DOXA Projeção Local (REAPER Direto) — v1.3</title>
+  <title>DOXA Projeção Local (REAPER Direto) — v1.4</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
@@ -12,6 +12,8 @@
     .custom-scroll::-webkit-scrollbar { width: 6px; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
     input[type="range"] { accent-color: #c9a449; }
+    .ext-tab { padding: 6px 8px; border-radius: 10px; font-size: 11px; font-weight: 800; color: #a1a1aa; cursor: pointer; flex: 1; text-align: center; }
+    .ext-tab.active { background: #c9a449; color: #000000; }
   </style>
 </head>
 <body class="min-h-screen p-3 sm:p-4">
@@ -21,7 +23,7 @@
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-amber-500/20 border gold-border flex items-center justify-center text-amber-300 font-black">DX</div>
         <div>
-          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.3 — REAPER Direto & Zero Atraso</h1>
+          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.4 — Telão + Timer + Bíblia NBV + Fundos Drive</h1>
           <p class="text-[11px] text-zinc-400">Atalhos: <strong>Espaço</strong> (Avançar) • <strong>S</strong> (Logo) • <strong>B</strong> (Preto) • <strong>E</strong> (Editar)</p>
         </div>
       </div>
@@ -66,10 +68,10 @@
           <button onclick="toggleLogo()" class="py-2 rounded-xl bg-zinc-900 border gold-border text-amber-300 text-xs font-bold">S • Logo</button>
           <button onclick="toggleBlack()" class="py-2 rounded-xl bg-black border border-zinc-700 text-zinc-300 text-xs font-bold">B • Preto</button>
         </div>
-        <div id="slides-list" class="space-y-2 max-h-[520px] overflow-y-auto custom-scroll"></div>
+        <div id="slides-list" class="space-y-2 max-h-[540px] overflow-y-auto custom-scroll"></div>
       </div>
 
-      <!-- COLUNA 3: PREVIEW + BATERIA REAPER + TEMAS + ESTILO DE LETRA & LOGO -->
+      <!-- COLUNA 3: PREVIEW + BATERIA REAPER + TEMAS & FUNDOS DRIVE + BÍBLIA / TIMER / PIX -->
       <div class="lg:col-span-4 space-y-3.5">
         <div class="bg-[#0a0a0d] border gold-border rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between">
@@ -78,6 +80,7 @@
           </div>
           <div class="relative w-full aspect-video rounded-xl overflow-hidden border gold-border bg-black">
             <canvas id="mini-canvas" class="w-full h-full block"></canvas>
+            <img id="mini-bg-img" class="hidden absolute inset-0 w-full h-full object-cover" alt="" />
             <div class="absolute inset-0 flex flex-col items-center justify-center p-4 text-center pointer-events-none">
               <img id="mini-logo-img" class="hidden max-h-[56%] max-w-[65%] object-contain mb-1 drop-shadow" alt="Logo" />
               <div id="mini-text" class="text-sm font-black text-white drop-shadow whitespace-pre-line">DOXA • LOUVOR E ADORAÇÃO</div>
@@ -100,10 +103,23 @@
           </div>
         </div>
 
-        <!-- TEMAS + ESTILO DE LETRA + LOGO -->
+        <!-- TEMAS + FUNDOS DRIVE + ESTILO DE LETRA + LOGO -->
         <div class="bg-[#0a0a0d] border border-zinc-800 rounded-2xl p-3 space-y-2.5">
-          <span class="text-[11px] font-black uppercase text-amber-300 block">14 Temas Animados (incl. Natal & Ano Novo)</span>
-          <div id="themes-grid" class="grid grid-cols-2 gap-1.5 max-h-44 overflow-y-auto custom-scroll pr-1"></div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-black uppercase text-amber-300">14 Temas & Fundos</span>
+            <div class="flex items-center gap-1.5">
+              <button onclick="loadDriveFundos()" class="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-amber-300">☁️ Fundos Drive</button>
+              <label class="px-2 py-1 rounded-lg bg-black border border-zinc-700 text-[10px] font-bold text-zinc-200 cursor-pointer">
+                📂 Local
+                <input type="file" accept="video/*,image/*" class="hidden" onchange="uploadCustomBg(this)" />
+              </label>
+            </div>
+          </div>
+          <div id="themes-grid" class="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scroll pr-1"></div>
+          <div id="drive-fundos-bar" class="hidden pt-1.5 border-t border-zinc-800 space-y-1.5">
+            <span class="text-[10px] font-bold uppercase text-amber-300 block">Meus Fundos (Google Drive)</span>
+            <div id="drive-fundos-grid" class="grid grid-cols-3 gap-1.5 max-h-28 overflow-y-auto custom-scroll"></div>
+          </div>
 
           <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-800 text-[11px]">
             <select onchange="state.textStyle=this.value;broadcastState();" class="px-2 py-1.5 bg-black border border-zinc-700 rounded-lg text-amber-300 font-bold">
@@ -143,15 +159,50 @@
           </div>
         </div>
 
-        <!-- BÍBLIA & PIX -->
-        <div class="bg-[#0a0a0d] border border-zinc-800 rounded-2xl p-3 space-y-2">
-          <div class="flex gap-1">
-            <input id="bible-inp" onkeydown="if(event.key==='Enter')projectBible()" placeholder="Bíblia rápida: jo 3 16" class="flex-1 px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white font-bold" />
-            <button onclick="projectBible()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">Projetar</button>
+        <!-- FERRAMENTAS DE CULTO: BÍBLIA NBV / CRONÔMETRO / PIX (100% IGUAL AO APP!) -->
+        <div class="bg-[#0a0a0d] border border-zinc-800 rounded-2xl p-3 space-y-2.5">
+          <div class="flex items-center gap-1 bg-black p-1 rounded-xl border border-zinc-800">
+            <button id="exttab-bible" onclick="switchExtTab('bible')" class="ext-tab active">📖 Bíblia</button>
+            <button id="exttab-timer" onclick="switchExtTab('timer')" class="ext-tab">⏱️ Timer</button>
+            <button id="exttab-pix" onclick="switchExtTab('pix')" class="ext-tab">💳 Pix/Aviso</button>
           </div>
-          <div class="flex gap-1.5 pt-1">
-            <input id="pix-key" placeholder="Chave Pix / Aviso rápido" class="flex-1 px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-amber-300" />
-            <button onclick="projectPix()" class="px-3 py-1.5 rounded-xl bg-zinc-900 border gold-border text-amber-300 text-xs font-bold">💳 Pix</button>
+
+          <div id="ext-bible" class="space-y-2">
+            <div class="flex gap-1">
+              <input id="bible-inp" onkeydown="if(event.key==='Enter')projectBible()" placeholder="Ex: jo 3 16  ou  sl 23 1-3" class="flex-1 px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white font-bold" />
+              <button onclick="projectBible()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">Projetar</button>
+            </div>
+            <div id="bible-preview" class="text-[11px] text-zinc-300 bg-black border border-zinc-800 rounded-xl p-2 min-h-[38px]">Carregando Bíblia NBV...</div>
+            <div class="flex items-center justify-between text-[10px]">
+              <span id="bible-status" class="text-zinc-400">Buscando pt_nbv.json...</span>
+              <label class="text-amber-300 font-bold cursor-pointer underline">
+                Importar .JSON
+                <input type="file" accept=".json,application/json" class="hidden" onchange="importBibleJson(this)" />
+              </label>
+            </div>
+          </div>
+
+          <div id="ext-timer" class="hidden space-y-2">
+            <input id="timer-label-inp" value="O CULTO COMEÇA EM" class="w-full px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white font-bold" />
+            <div class="flex items-center justify-between bg-black border border-zinc-800 rounded-xl px-3 py-2">
+              <span id="timer-display" class="font-mono text-2xl font-black text-amber-300">05:00</span>
+              <div class="flex gap-1">
+                <button onclick="setTimerPreset(5)" class="px-2 py-1 rounded bg-zinc-800 text-[10px] font-bold text-white">5m</button>
+                <button onclick="setTimerPreset(10)" class="px-2 py-1 rounded bg-zinc-800 text-[10px] font-bold text-white">10m</button>
+                <button onclick="setTimerPreset(15)" class="px-2 py-1 rounded bg-zinc-800 text-[10px] font-bold text-white">15m</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btn-timer-run" onclick="toggleTimerRun()" class="py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-xs font-extrabold">▶ Iniciar</button>
+              <button onclick="projectTimer()" class="py-2 rounded-xl bg-amber-500 text-black text-xs font-black">📺 Projetar Timer</button>
+            </div>
+          </div>
+
+          <div id="ext-pix" class="hidden space-y-2">
+            <input id="pix-title" value="CONTRIBUIÇÃO / PIX" placeholder="Título do aviso ou Pix" class="w-full px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white font-bold" />
+            <input id="pix-key" placeholder="Chave Pix (gera QR Code automático)" class="w-full px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-amber-300 font-mono" />
+            <textarea id="pix-msg" rows="2" placeholder="Mensagem / Titular / Aviso do culto..." class="w-full px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white"></textarea>
+            <button onclick="projectPix()" class="w-full py-2 rounded-xl bg-amber-500 text-black text-xs font-black">📺 Projetar Pix / Aviso</button>
           </div>
         </div>
       </div>
@@ -682,18 +733,22 @@
 
     let state = {
       mode: "logo", themeId: "ouro_liquido",
+      customBgUrl: "", customBgType: "",
       customLogoUrl: localStorage.getItem("doxa_proj_custom_logo_v1") || "",
       hideLogoText: false, logoText: "DOXA • LOUVOR E ADORAÇÃO",
       position: "center", textStyle: "conferencia", textAnim: "blur",
       uppercase: false, fontScale: 1.0,
       songTitle: "", songAuthor: "", text: "", nextText: "", ref: "",
+      timerLabel: "O CULTO COMEÇA EM", timerFormatted: "05:00",
       pixTitle: "CONTRIBUIÇÃO / PIX", pixKey: "", pixMsg: "", pixQrUrl: ""
     };
     let songs = [], repertorios = [], queue = [], activeSongIdx = -1, slides = [], slideIdx = -1;
     let followReaperLyrics = true, drumReactOn = true, explosionOn = false, audioSens = 1.25;
     let lastReaperLyric = "", lastRemoteCmdTs = "", lastPushedState = "";
+    let fullBible = null;
+    let timerSeconds = 300, timerRunning = false, timerInterval = null;
 
-    const VERSES = {
+    const QUICK_VERSES = {
       "jo 3 16": { ref:"João 3:16", text:"Porque Deus tanto amou o mundo que deu o seu Filho Unigênito, para que todo o que nele crer não pereça, mas tenha a vida eterna." },
       "sl 23 1": { ref:"Salmos 23:1", text:"O Senhor é o meu pastor; de nada terei falta." },
       "rm 8 28": { ref:"Romanos 8:28", text:"Sabemos que Deus age em todas as coisas para o bem daqueles que o amam, dos que foram chamados de acordo com o seu propósito." },
@@ -701,6 +756,26 @@
       "is 41 10": { ref:"Isaías 41:10", text:"Por isso não tema, pois estou com você; não tenha medo, pois sou o seu Deus. Eu o fortalecerei e o ajudarei." },
       "sl 150 6": { ref:"Salmos 150:6", text:"Tudo o que tem vida louve o Senhor! Aleluia!" }
     };
+
+    function switchExtTab(tab) {
+      ["bible", "timer", "pix"].forEach(t => {
+        document.getElementById("ext-" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("exttab-" + t).classList.toggle("active", t === tab);
+      });
+    }
+
+    function uploadCustomBg(input) {
+      if (!input.files || !input.files[0]) return;
+      const f = input.files[0];
+      if (f.type.startsWith("video/")) {
+        state.customBgUrl = URL.createObjectURL(f); state.customBgType = "video"; broadcastState();
+      } else {
+        const r = new FileReader();
+        r.onload = (e) => { state.customBgUrl = e.target.result; state.customBgType = "image"; broadcastState(); };
+        r.readAsDataURL(f);
+      }
+      input.value = "";
+    }
 
     function uploadCustomLogo(input) {
       if (!input.files || !input.files[0]) return;
@@ -714,8 +789,7 @@
           const c = document.createElement("canvas"); c.width = w; c.height = h;
           c.getContext("2d").drawImage(img, 0, 0, w, h);
           const url = c.toDataURL("image/png");
-          state.customLogoUrl = url;
-          state.mode = "logo";
+          state.customLogoUrl = url; state.mode = "logo";
           try { localStorage.setItem("doxa_proj_custom_logo_v1", url); } catch(e) {}
           broadcastState();
         };
@@ -725,10 +799,43 @@
       input.value = "";
     }
 
+    async function loadDriveFundos() {
+      const bar = document.getElementById("drive-fundos-bar");
+      const grid = document.getElementById("drive-fundos-grid");
+      bar.classList.remove("hidden");
+      grid.innerHTML = `<div class="col-span-3 text-[10px] text-zinc-400">Buscando pasta "Fundos" no Drive...</div>`;
+      try {
+        const res = await fetch(SCRIPT_URL + "?action=listarFundosProjecao&t=" + Date.now());
+        const data = await res.json();
+        const list = (data && data.fundos) || [];
+        if (!list.length) {
+          grid.innerHTML = `<div class="col-span-3 text-[10px] text-zinc-400">Nenhum fundo na pasta "Fundos" do Drive ainda.</div>`;
+          return;
+        }
+        grid.innerHTML = list.map(f => `
+          <button onclick="applyDriveFundo('${f.url.replace(/'/g,"\\'")}','${f.tipo}')" class="rounded-lg overflow-hidden border border-zinc-700 hover:border-amber-400 bg-black text-left">
+            <img src="${f.thumbUrl}" class="w-full h-12 object-cover" alt="" />
+            <span class="block text-[9px] text-zinc-200 px-1 py-0.5 truncate">${f.nome}</span>
+          </button>`).join("");
+      } catch(e) {
+        grid.innerHTML = `<div class="col-span-3 text-[10px] text-rose-400">Erro ao listar pasta Fundos (atualize o Codigo.gs).</div>`;
+      }
+    }
+
+    function applyDriveFundo(url, tipo) {
+      state.customBgUrl = url;
+      state.customBgType = tipo || "image";
+      broadcastState();
+    }
+
     function broadcastState() {
       try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(state)); } catch(e) {}
       if (CH) CH.postMessage({ type:"STATE", payload: state });
       renderer.setTheme(state.themeId);
+      const bgImg = document.getElementById("mini-bg-img");
+      if (state.customBgUrl && state.customBgType === "image") { bgImg.src = state.customBgUrl; bgImg.classList.remove("hidden"); }
+      else bgImg.classList.add("hidden");
+
       document.getElementById("mini-black").classList.toggle("hidden", state.mode !== "black");
       document.getElementById("live-pill").textContent = state.mode === "title" ? "CAPA" : state.mode.toUpperCase();
 
@@ -746,8 +853,11 @@
         txtEl.textContent = state.songTitle || "";
         refEl.textContent = state.songAuthor || "";
         refEl.classList.toggle("hidden", !state.songAuthor);
+      } else if (state.mode === "timer") {
+        txtEl.textContent = `${state.timerLabel}\n${state.timerFormatted}`;
+        refEl.classList.add("hidden");
       } else if (state.mode === "pix") {
-        txtEl.textContent = state.pixKey || "";
+        txtEl.textContent = `${state.pixTitle}\n${state.pixKey || state.pixMsg}`;
         refEl.classList.add("hidden");
       } else {
         txtEl.textContent = state.text || "";
@@ -758,7 +868,7 @@
     }
 
     function pushStateToReaper() {
-      const prev = (state.mode==="lyric"||state.mode==="bible") ? (state.text||"").replace(/\s+/g," ").slice(0,72) : (state.mode==="title" ? state.songTitle : state.mode.toUpperCase());
+      const prev = (state.mode==="lyric"||state.mode==="bible") ? (state.text||"").replace(/\s+/g," ").slice(0,72) : (state.mode==="title" ? state.songTitle : (state.mode==="timer" ? ("TIMER " + state.timerFormatted) : state.mode.toUpperCase()));
       const packed = `${state.mode}|${state.themeId}|${followReaperLyrics?1:0}|${explosionOn?1:0}|${prev}`;
       if (packed === lastPushedState) return;
       lastPushedState = packed;
@@ -774,12 +884,12 @@
 
     function renderThemes() {
       document.getElementById("themes-grid").innerHTML = window.DOXA_PROJ_THEMES.map(th => `
-        <button onclick="selectTheme('${th.id}')" class="rounded-xl p-2 text-left border ${state.themeId===th.id?'border-amber-400 ring-2 ring-amber-400':'border-zinc-800'}" style="background:${th.preview};">
+        <button onclick="selectTheme('${th.id}')" class="rounded-xl p-2 text-left border ${state.themeId===th.id && !state.customBgUrl?'border-amber-400 ring-2 ring-amber-400':'border-zinc-800'}" style="background:${th.preview};">
           <span class="block text-[10px] font-black text-white drop-shadow">${th.nome}</span>
           <span class="block text-[9px] text-amber-200/90 font-semibold">${th.cat}</span>
         </button>`).join("");
     }
-    function selectTheme(id) { state.themeId = id; broadcastState(); renderThemes(); }
+    function selectTheme(id) { state.themeId = id; state.customBgUrl = ""; state.customBgType = ""; broadcastState(); renderThemes(); }
 
     function toggleReaperLyrics(v) {
       followReaperLyrics = typeof v === "boolean" ? v : !followReaperLyrics;
@@ -812,7 +922,6 @@
       if (CH) CH.postMessage({ type:"AUDIO", payload });
     }
 
-    // POLLING ULTRA-RÁPIDO (50ms) — LETRAS SEM ATRASO!
     function pollReaper() {
       fetch("/_/TRANSPORT;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/DRUM_PEAKS;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD", { cache:"no-store" })
         .then(r => r.text())
@@ -912,11 +1021,9 @@
     function selectSong(idx) {
       activeSongIdx = idx; slideIdx = -1;
       const q = queue[idx];
-      state.songTitle = q.musica;
-      state.songAuthor = q.autor || "";
+      state.songTitle = q.musica; state.songAuthor = q.autor || "";
       document.getElementById("cur-song-title").textContent = q.autor ? `${q.musica} — ${q.autor}` : q.musica;
       renderQueue();
-      // Slide 1 automático: Capa com Nome + Autor da música!
       slides = [{ type: "title", title: q.musica, author: q.autor || "" }];
       renderSlides();
     }
@@ -960,17 +1067,112 @@
       slides = [...cover, ...parsed];
       slideIdx = -1; renderSlides();
     }
-    function projectBible() {
-      const k = document.getElementById("bible-inp").value.trim().toLowerCase().replace(/[:.]/g," ");
-      const v = VERSES[k];
-      if (!v) { alert("Versículos rápidos: jo 3 16, sl 23 1, rm 8 28, fp 4 13, is 41 10, sl 150 6"); return; }
-      state.mode="bible"; state.text=v.text; state.ref=v.ref; state.nextText=""; broadcastState();
+
+    // BÍBLIA COMPLETA NBV (carrega automaticamente pt_nbv.json da pasta reaper_www_root!)
+    async function initLocalBible() {
+      try {
+        const res = await fetch("./pt_nbv.json");
+        if (res.ok) {
+          fullBible = await res.json();
+          document.getElementById("bible-status").textContent = `✓ Bíblia NBV completa (${fullBible.length} livros)`;
+          document.getElementById("bible-preview").textContent = "Digite qualquer referência (ex: jo 3 16 ou sl 23 1-3) e aperte Enter.";
+          return;
+        }
+      } catch(e) {}
+      document.getElementById("bible-status").textContent = "Base rápida (coloque pt_nbv.json na pasta reaper_www_root)";
+      document.getElementById("bible-preview").textContent = "Digite ex: jo 3 16, sl 23 1 ou importe o pt_nbv.json.";
     }
-    function projectPix() {
-      const k = document.getElementById("pix-key").value.trim(); if (!k) return;
-      state.mode="pix"; state.pixKey=k; state.pixQrUrl="https://api.qrserver.com/v1/create-qr-code/?size=360x360&data="+encodeURIComponent(k);
+
+    function importBibleJson(input) {
+      if (!input.files || !input.files[0]) return;
+      const r = new FileReader();
+      r.onload = (e) => {
+        try {
+          fullBible = JSON.parse(String(e.target.result || "").replace(/^\uFEFF/, ""));
+          document.getElementById("bible-status").textContent = `✓ Bíblia importada (${fullBible.length} livros)`;
+        } catch(err) { alert("JSON inválido."); }
+      };
+      r.readAsText(input.files[0], "UTF-8");
+      input.value = "";
+    }
+
+    function projectBible() {
+      const raw = document.getElementById("bible-inp").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const out = document.getElementById("bible-preview");
+      const m = raw.match(/^([1-3]?\s?[a-z]+)\s+(\d+)[\s:.]+(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!m) { out.textContent = "Formato: jo 3 16  ou  sl 23 1-3"; return; }
+      const bk = m[1].replace(/\s+/g, ""), cap = parseInt(m[2],10), v1 = parseInt(m[3],10), v2 = m[4] ? parseInt(m[4],10) : v1;
+      let txt = "", ref = "";
+      if (Array.isArray(fullBible)) {
+        const book = fullBible.find(b => {
+          const ab = String(b.abbrev||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+          const nm = String(b.name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"");
+          return ab === bk || nm.startsWith(bk);
+        });
+        if (book && book.chapters && book.chapters[cap - 1]) {
+          const verses = book.chapters[cap - 1];
+          const sl = [];
+          for (let v = v1; v <= Math.min(v2, verses.length); v++) if (verses[v - 1]) sl.push(verses[v - 1]);
+          if (sl.length) { txt = sl.join(" "); ref = `${book.name} ${cap}:${v1}${v2 > v1 ? "-" + v2 : ""}`; }
+        }
+      }
+      if (!txt && QUICK_VERSES[`${bk} ${cap} ${v1}`]) {
+        txt = QUICK_VERSES[`${bk} ${cap} ${v1}`].text; ref = QUICK_VERSES[`${bk} ${cap} ${v1}`].ref;
+      }
+      if (!txt) { out.textContent = "Versículo não encontrado."; return; }
+      out.innerHTML = `<strong class="text-amber-300">${ref}:</strong> ${txt}`;
+      state.mode = "bible"; state.text = txt; state.ref = ref; state.nextText = "";
       broadcastState();
     }
+
+    // CRONÔMETRO / TIMER (100% IGUAL AO APP!)
+    function fmtTimer(sec) { const s = Math.max(0, Math.floor(sec)); return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; }
+    function setTimerPreset(mins) {
+      timerSeconds = Math.max(10, Math.round(Number(mins) * 60));
+      state.timerFormatted = fmtTimer(timerSeconds);
+      document.getElementById("timer-display").textContent = state.timerFormatted;
+      if (state.mode === "timer") broadcastState();
+    }
+    function toggleTimerRun() {
+      const btn = document.getElementById("btn-timer-run");
+      if (timerRunning) {
+        timerRunning = false; clearInterval(timerInterval); timerInterval = null; btn.textContent = "▶ Iniciar";
+      } else {
+        timerRunning = true; btn.textContent = "❚❚ Pausar";
+        timerInterval = setInterval(() => {
+          if (timerSeconds > 0) timerSeconds--; else toggleTimerRun();
+          state.timerFormatted = fmtTimer(timerSeconds);
+          document.getElementById("timer-display").textContent = state.timerFormatted;
+          if (state.mode === "timer") broadcastState();
+        }, 1000);
+      }
+    }
+    function projectTimer() {
+      state.timerLabel = (document.getElementById("timer-label-inp").value || "O CULTO COMEÇA EM").trim();
+      state.timerFormatted = fmtTimer(timerSeconds);
+      state.mode = "timer";
+      broadcastState();
+    }
+
+    // PIX / AVISOS
+    function projectPix() {
+      const title = (document.getElementById("pix-title").value || "CONTRIBUIÇÃO / PIX").trim();
+      const key = (document.getElementById("pix-key").value || "").trim();
+      const msg = (document.getElementById("pix-msg").value || "").trim();
+      state.pixTitle = title; state.pixKey = key; state.pixMsg = msg;
+      state.pixQrUrl = key ? ("https://api.qrserver.com/v1/create-qr-code/?size=360x360&data=" + encodeURIComponent(key)) : "";
+      state.mode = "pix";
+      try { localStorage.setItem("doxa_proj_pix_cfg", JSON.stringify({ title, key, msg })); } catch(e) {}
+      broadcastState();
+    }
+    try {
+      const sp = JSON.parse(localStorage.getItem("doxa_proj_pix_cfg") || "null");
+      if (sp) {
+        document.getElementById("pix-title").value = sp.title || "CONTRIBUIÇÃO / PIX";
+        document.getElementById("pix-key").value = sp.key || "";
+        document.getElementById("pix-msg").value = sp.msg || "";
+      }
+    } catch(e) {}
 
     document.addEventListener("keydown", e => {
       const tag = (e.target && e.target.tagName || "").toLowerCase();
@@ -984,6 +1186,7 @@
     renderThemes();
     broadcastState();
     loadDoxaCatalog();
+    initLocalBible();
     pollReaper();
   </script>
 </body>

@@ -1,101 +1,116 @@
 // ============================================================================
-// DOXA v6.4.2 — ABA "GUIA / LEIA-ME" + ORGANIZAÇÃO ALFABÉTICA DO MENU & HEADER
+// DOXA v6.5.0 — ABA "GUIA / LEIA-ME" COMPLETO + ORGANIZAÇÃO ALFABÉTICA DO MENU
 // ============================================================================
 const DOXA_LEIAME_SECTIONS = [
   {
     id: "banco",
     icon: "fa-music",
-    title: "Banco de Músicas & Como Salvar Cifra .TXT",
-    tags: "musicas cifra txt salvar editar drive palco pdf",
+    title: "1. Banco de Músicas, Caderno de Ensaio & Cifras .TXT",
+    tags: "musicas catalogo filtros bpm vezes caderno ensaio cifra txt salvar editar drive pdf",
     html: `
-      <p>Gerencia todo o catálogo de louvores sincronizado com a Planilha Google (Tom, BPM, Categorias, Dificuldade, Referência Bíblica, YouTube, Cifra Club e Letra).</p>
-      <div class="bg-black border border-amber-500/40 rounded-xl p-3 space-y-1.5">
-        <strong class="text-amber-300 block">📄 Como salvar uma Cifra .TXT quando a música ainda não tem:</strong>
+      <p>Centraliza todo o catálogo de louvores sincronizado com a Planilha Google (Tom, BPM, Categorias, Dificuldade, Referência Bíblica, Vezes Cantadas, YouTube, Cifra Club e Letra).</p>
+      <ul class="list-disc list-inside space-y-1 text-slate-200">
+        <li><strong>Filtros Inteligentes:</strong> filtre por Categoria, Tom, Dificuldade, BPM (Lentas/Médias/Rápidas) ou Vezes Cantadas (Mais/Menos cantadas, Nunca cantadas).</li>
+        <li><strong>Palco Avulso & PDF Oficial:</strong> abra qualquer música em tela cheia com transposição de tom (<code>- / +</code>) ou gere o PDF Preto & Dourado com 1 clique.</li>
+        <li><strong>Caderno de Ensaio Rápido:</strong> marque as caixinhas ao lado das músicas desejadas e clique em <strong>Gerar PDF Mesclado</strong> na barra inferior para criar um caderno único.</li>
+        <li><strong>Banco Offline Total:</strong> clique em <strong>Baixar Banco p/ Palco Offline</strong> para salvar todas as cifras na memória do aparelho.</li>
+      </ul>
+      <div class="bg-black border border-amber-500/40 rounded-xl p-3 space-y-1.5 mt-2">
+        <strong class="text-amber-300 block">📄 Como salvar ou editar uma Cifra .TXT:</strong>
         <ol class="list-decimal list-inside space-y-1 text-slate-200">
           <li>Ative o cadeado <strong>Admin</strong> no topo (senha <code>doxa</code>).</li>
-          <li>Na linha da música, clique no ícone de <strong>Lápis (Editar)</strong> — ou em <strong>+ Nova Música</strong>.</li>
-          <li>Role até o bloco <strong>Cifra em Texto (.TXT)</strong> no final do modal.</li>
-          <li>Cole a cifra (com <code>[Intro]</code>, <code>[Verso]</code>, <code>[Refrão]</code>, acordes e letra) ou clique em <strong>📂 Importar .TXT</strong>.</li>
-          <li>Clique em <strong>✨ Limpar & Padronizar</strong> para remover sujeiras e depois em <strong>Salvar</strong>.</li>
+          <li>Clique no ícone de <strong>Lápis (Editar)</strong> na música — ou em <strong>+ Nova Música</strong>.</li>
+          <li>Role até o bloco <strong>Cifra em Texto (.TXT)</strong>, cole a cifra (com <code>[Intro]</code>, <code>[Verso]</code>, <code>[Pré-Refrão]</code>, <code>[Refrão]</code>) ou use <strong>📂 Importar .TXT</strong>.</li>
+          <li>Clique em <strong>✨ Limpar & Padronizar</strong> e depois em <strong>Salvar</strong>. A edição atualiza a linha original sem duplicar na planilha.</li>
         </ol>
-        <p class="text-[11px] text-slate-400 pt-1">O DOXA grava automaticamente <code>Nome da Música.txt</code> na pasta <code>Cifras</code> do Google Drive, salva offline no aparelho e já libera o <strong>Modo Palco</strong>, a <strong>Transposição de Tom</strong>, o <strong>PDF Oficial Preto & Dourado</strong> e as letras do <strong>DOXA Projeção</strong>.</p>
       </div>`
   },
   {
     id: "repertorios",
     icon: "fa-calendar-days",
-    title: "Repertórios / Cultos & Modo Palco",
-    tags: "repertorios culto calendario palco transpor pdf whatsapp escala",
+    title: "2. Repertórios / Cultos, Escala, Baú DOXA & Modo Palco",
+    tags: "repertorios culto calendario escala ministro bau repeticao palco transpor pdf whatsapp",
     html: `
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>Calendário de Cultos:</strong> clique em qualquer dia marcado em dourado ou em <strong>Próximo Culto</strong>.</li>
-        <li><strong>Modo Palco Integrado:</strong> abre todas as cifras do culto com transposição em tempo real (<code>- / +</code>), acordes em vermelho, Auto-Scroll, Metrônomo e Tela Cheia.</li>
-        <li><strong>PDF Mesclado Oficial:</strong> gera a Capa de Ministração (com versículos propostos) + todas as cifras padronizadas.</li>
-        <li><strong>WhatsApp:</strong> gera mensagem pronta para a <strong>Equipe</strong> (com Escala + Cifras) ou para a <strong>Igreja</strong> (YouTube + Letras com links encurtados).</li>
+        <li><strong>Calendário de Cultos:</strong> dias com culto ficam marcados em dourado. Clique em qualquer data ou em <strong>Próximo Culto</strong>.</li>
+        <li><strong>Escala & Alerta de Repetição:</strong> ao criar/editar um culto, defina Vocais, Banda e Ministro por música. A busca avisa automaticamente se a música foi tocada recentemente (últimos 21 dias).</li>
+        <li><strong>Baú do DOXA:</strong> clique em <strong>💎 Sugerir do Baú</strong> no modal de repertório para resgatar músicas que estão há mais de 75–90 dias sem tocar.</li>
+        <li><strong>Modo Palco Integrado:</strong> abre todas as cifras do culto com transposição real (<code>- / +</code>), acordes vermelhos, Auto-Scroll, Metrônomo, Tela Cheia e suporte a pedal Bluetooth (<code>←</code> / <code>→</code>).</li>
+        <li><strong>PDF Mesclado Oficial:</strong> gera Capa de Ministração (com versículos propostos sem corte + anotações do ensaio) e todas as cifras alinhadas.</li>
+        <li><strong>WhatsApp Pronto:</strong> gera lista formatada para a <strong>Equipe</strong> (com Escala + Cifras) ou para a <strong>Igreja</strong> (YouTube + Letras encurtados).</li>
       </ul>`
   },
   {
-    id: "projecao",
-    icon: "fa-tv",
-    title: "DOXA Projeção (Telão, Natal/Ano Novo, OBS & Bateria REAPER)",
-    tags: "projecao telao obs retorno biblia pix timer natal ano novo audio reativo reaper",
+    id: "paineis",
+    icon: "fa-table-cells-large",
+    title: "3. Painéis Externos (REAPER Remote, Projeção, Telão, Retorno & OBS)",
+    tags: "paineis reaper remote projecao telao obs retorno roteador ip html lua",
     html: `
+      <p>Unifica todos os painéis locais em uma única central sem bloqueio de HTTPS:</p>
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>2ª Tela / Telão:</strong> clique em <strong>Abrir Telão (2ª Tela)</strong>, arraste para o projetor/LED e dê duplo clique (ou tecla <code>F</code>) para Tela Cheia.</li>
-        <li><strong>14 Temas Animados 60fps:</strong> inclui temas Preto & Dourado, Adoração, Conferência, <strong>Natal (Belém e Noite de Paz)</strong> e <strong>Ano Novo (Fogos Dourados e Novo Tempo)</strong>, além de vídeo/imagem local.</li>
-        <li><strong>Áudio Reativo sem Conflito:</strong> lê os picos reais de <strong>Kick</strong>, <strong>Snare</strong> e <strong>Bateria</strong> direto do REAPER (via <code>DOXA_Playlist_Sync.lua v3.4</code>), sem abrir microfone nem travar o ASIO/WASAPI.</li>
-        <li><strong>Conexão Local sem Bloqueio (REAPER):</strong> copie os arquivos da pasta <code>Para_REAPER_www_root</code> para a pasta <code>reaper_www_root</code> do REAPER e abra <code>http://127.0.0.1:8080/doxa_projecao_local.html</code>.</li>
-        <li><strong>Atalhos de Palco:</strong> <code>Espaço</code>/<code>→</code> (Próxima frase) • <code>←</code> (Anterior) • <code>S</code> (Logo/Descanso) • <code>B</code> (Tela Preta) • <code>E</code> (Corrigir frase).</li>
-        <li><strong>Extras de Culto:</strong> Bíblia rápida (<code>jo 3 16</code> + importação de Bíblia <code>.JSON</code> offline), Cronômetro, Pix com QR Code automático, Retorno de Palco e Faixa transparente para OBS.</li>
+        <li><strong>Perfis de Roteador / IP:</strong> salve os IPs da Igreja, Casa ou Localhost (<code>127.0.0.1:8080</code>) e alterne entre eles com 1 clique quando trocar de roteador.</li>
+        <li><strong>DOXA Projeção Local:</strong> painel completo para o notebook do Telão com Roteiro do culto, Capa (Nome+Autor), 14 Temas (incluindo Natal e Ano Novo), Fundos do Drive, Cronômetro (Timer), Bíblia NBV, Pix/Avisos, Bateria REAPER e Letra REAPER.</li>
+        <li><strong>REAPER Remote:</strong> controle pelo tablet/celular com Play, Pause, Stop, Fade Out 5s, Loop na Região, Só Voz, Mixer L/C/R, Pads e Teleprompter de Letras + Cifra .TXT acompanhando as Regiões (incluindo <code>Pré-Refrão</code>).</li>
+        <li><strong>Downloads Prontos:</strong> baixe os HTMLs (<code>reaper_www_root</code>), o script <code>DOXA_Playlist_Sync.lua</code> e a Bíblia <code>pt_nbv.json</code> direto pela aba.</li>
       </ul>`
   },
   {
-    id: "remote",
-    icon: "fa-tablet-screen-button",
-    title: "REAPER Remote & Script DOXA_Playlist_Sync.lua",
-    tags: "reaper remote controle tablet celular fade loop playlist teleprompter",
+    id: "biblia_fundos",
+    icon: "fa-book-bible",
+    title: "4. Bíblia Sagrada (NBV Offline) & Fundos de Projeção (Drive)",
+    tags: "biblia nbv versiculo buscar projetar telao fundos drive imagem video",
     html: `
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>Controle pelo Tablet/Celular:</strong> coloque <code>doxa_reaper_remote.html</code> na pasta <code>reaper_www_root</code> do REAPER e acesse pelo IP da rede Wi-Fi (ex: <code>http://192.168.15.97:8080/doxa_reaper_remote.html</code>).</li>
-        <li><strong>Transporte & Palco:</strong> Play, Pause, Stop, <strong>Fade Out 5s</strong>, <strong>Loop na Região Atual</strong> (sem voltar o cursor), <strong>Só Voz</strong> (muta a banda mantendo Click/Guia) e Mixer completo.</li>
-        <li><strong>Teleprompter Integrado:</strong> acompanha a track <code>Lyrics</code> ao vivo ou exibe a <strong>Cifra .TXT</strong> rolando automaticamente conforme as Regiões do REAPER.</li>
-        <li><strong>Integração com Telão:</strong> o card <strong>Projeção / Telão (DOXA)</strong> dentro do Remote permite passar frases, trocar temas, ativar Explosão e colocar Logo/Preto direto do tablet.</li>
+        <li><strong>Bíblia Completa (NBV):</strong> todos os 66 livros salvos offline no aparelho. Navegue por Livro/Capítulo, busque por referência rápida (ex: <code>jo 3 16</code>, <code>sl 23 1-3</code>) ou por palavra-chave, copie o texto ou clique em <strong>📺 Projetar</strong>.</li>
+        <li><strong>Fundos (Google Drive):</strong> conecta automaticamente à pasta <code>Fundos</code> do seu Drive. Suba imagens e vídeos pelo app, visualize a galeria e envie para o Telão (também acessível dentro do <code>doxa_projecao_local.html</code> pelo botão <strong>☁️ Fundos Drive</strong>).</li>
       </ul>`
   },
   {
-    id: "vs",
+    id: "vs_reaper",
     icon: "fa-sliders",
-    title: "VS / Mixer L-R & Gerador de Projetos REAPER (.RPP)",
-    tags: "vs mixer multitrack iphone turbo rpp reaper exportar",
+    title: "5. VS / Mixer L-R & Exportador de Projetos REAPER (.RPP)",
+    tags: "vs mixer multitrack iphone turbo rpp reaper exportar other others mute pad",
     html: `
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>Mixer Turbo (PC/Android):</strong> toca todas as faixas da pasta VS do Google Drive em paralelo com Mute, Solo, Volume e Pan <code>L / C / R</code>.</li>
-        <li><strong>Modo iPhone:</strong> escuta isolada por faixa ou gera um único mix estéreo WAV sem engasgos.</li>
-        <li><strong>Exportar .RPP:</strong> baixa as pistas da nuvem para o notebook e monta o projeto do REAPER com pastas (Bateria, Trastes, Teclados), Continuous Pad no tom, Guia e MIDI.</li>
+        <li><strong>Filtro do Culto:</strong> ative <strong>📌 Só Culto Atual</strong> para listar apenas as pastas de VS das músicas escaladas no culto.</li>
+        <li><strong>Mixer Turbo (PC/Android) & Modo iPhone:</strong> toque faixas em paralelo com Mute, Solo, Volume e Pan <code>L / C / R</code> (Click/Guia = L | Banda = R), ou gere 1 mix WAV sem engasgos no iPhone.</li>
+        <li><strong>Exportação .RPP:</strong> baixa os VS/MIDI offline para o notebook e monta o projeto organizado em pastas (Bateria, Trastes, Teclados), Continuous Pad no tom, Guia e MIDI. Tracks com <code>Other</code> / <code>Others</code> já saem mutadas automaticamente.</li>
       </ul>`
   },
   {
-    id: "midi",
+    id: "midi_guia",
     icon: "fa-wand-magic-sparkles",
-    title: "MIDI & Holyrics + Gerador de Guia Falada (.WAV)",
-    tags: "midi holyrics guia falada wav slides c2 d2",
+    title: "6. Estúdio MIDI & Holyrics + Gerador de Guia Falada (.WAV)",
+    tags: "midi holyrics guia falada wav slides c2 d2 txt youtube moises",
     html: `
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>Sincronização ao Vivo:</strong> aperte <code>Espaço</code> ouvindo o YouTube ou o Vocal do VS para marcar o tempo exato de cada slide e baixar o <code>.MID</code> (padrão <code>C2</code> = avançar / <code>D2</code> = tela preta).</li>
-        <li><strong>Guia Falada (.WAV):</strong> gera automaticamente uma faixa de áudio em português anunciando <em>Intro, Verso, Refrão, Ponte, Final</em> 1 compasso antes de cada entrada.</li>
+        <li><strong>Sincronização ao Vivo:</strong> carregue o YouTube ou puxe o <code>Vocals</code>/<code>Click</code> direto do VS, aperte <code>Espaço</code> em cada slide e baixe o <code>.MID</code> (padrão <code>C2</code> = avançar / <code>D2</code> = tela preta no Instrumental) + o <code>.TXT</code> formatado para o Holyrics.</li>
+        <li><strong>Guia Falada (.WAV):</strong> gera uma faixa de áudio em português anunciando <em>Intro, Verso, Pré-Refrão, Refrão, Ponte, Final</em> com contagem 1 compasso antes — ou grave sua própria voz.</li>
       </ul>`
   },
   {
-    id: "ferramentas",
-    icon: "fa-layer-group",
-    title: "Bateria (gDrum), Continuous Pads, Partituras, Medleys, Ensaio & Célula",
-    tags: "gdrum bateria pads partituras medleys ensaio celula pedidos relatorios",
+    id: "gdrum_pads",
+    icon: "fa-drum",
+    title: "7. Bateria Ao Vivo (gDrum) & Continuous Pads (12 Tons)",
+    tags: "gdrum bateria ritmos viradas pads ambiencia crossfade filtro drive",
     html: `
       <ul class="list-disc list-inside space-y-1 text-slate-200">
-        <li><strong>Bateria Ao Vivo (gDrum):</strong> ritmos 4/4, 6/8, Pop Rock, Forró e Balada com 3 variações, 3 viradas, Acabamento, Final e Tap Tempo.</li>
-        <li><strong>Continuous Pads:</strong> ambiência contínua nos 12 tons com crossfade suave, filtro Low-Pass e acompanhamento automático da transposição no Palco.</li>
-        <li><strong>Central de Ensaio & Célula:</strong> organização de ensaios da equipe e gerador aleatório de 5 louvores para células.</li>
-        <li><strong>Partituras, Medleys, Pedidos & Relatórios:</strong> biblioteca de partituras do Drive, medleys prontos, acompanhamento do formulário da igreja e estatísticas do repertório.</li>
+        <li><strong>Bateria Ao Vivo (gDrum):</strong> ritmos 4/4, 6/8, Pop Rock, Forró, Country e Balada (ou loops da pasta <code>gDrum</code> do Drive) com 3 variações, 3 viradas, Acabamento, Final, Parada, Tap Tempo e BPM automático do repertório.</li>
+        <li><strong>Continuous Pads:</strong> ambiência nos 12 tons (nativos, pasta <code>Pads</code> do Drive ou pasta local do PC) com crossfade suave, filtro Low-Pass e acompanhamento automático da transposição no Modo Palco.</li>
+      </ul>`
+  },
+  {
+    id: "extras",
+    icon: "fa-layer-group",
+    title: "8. Central de Ensaio, Célula, Partituras, Medleys, Pedidos, Relatórios & Admin",
+    tags: "ensaio celula partituras medleys pedidos relatorios offline admin migracao",
+    html: `
+      <ul class="list-disc list-inside space-y-1 text-slate-200">
+        <li><strong>Central de Ensaio:</strong> anotações gerais e por música para o ensaio da equipe (salvas na nuvem e incluídas no PDF do repertório).</li>
+        <li><strong>Célula:</strong> sorteia automaticamente 5 louvores equilibrados (animação + adoração) para células e pequenos grupos.</li>
+        <li><strong>Partituras & Medleys:</strong> acesso à pasta <code>Partituras</code> do Drive e construtor de Medleys com salvamento em <code>VS/_Medleys</code>.</li>
+        <li><strong>Pedidos & Relatórios:</strong> acompanhamento das sugestões enviadas pela igreja no Google Forms e estatísticas completas do banco de músicas.</li>
+        <li><strong>Memória Offline & Admin:</strong> gerencie cifras/VS salvos no dispositivo, sincronize a planilha ou migre arquivos antigos DOCX → TXT pelo menu lateral (<code>☰</code>).</li>
       </ul>`
   }
 ];
@@ -124,11 +139,11 @@ function ensureLeiameDomAndNav() {
             <i class="fa-solid fa-book-open"></i>
           </div>
           <div>
-            <h2 class="text-base sm:text-lg font-black text-white leading-tight">Guia / Leia-me — Manual Completo do DOXA v6.4.2</h2>
-            <p class="text-xs text-slate-400">Tudo o que o aplicativo oferece, atalhos de palco e passo a passo de uso</p>
+            <h2 class="text-base sm:text-lg font-black text-white leading-tight">Guia / Leia-me — Manual Completo do Aplicativo DOXA</h2>
+            <p class="text-xs text-slate-400">Todas as abas, fluxos de culto, atalhos de palco e recursos disponíveis no DOXA v6.5.0</p>
           </div>
         </div>
-        <input type="text" oninput="filterLeiameCards(this.value)" placeholder="Buscar no guia (ex: cifra txt, reaper, telão)..." class="w-full sm:w-72 px-3 py-2 bg-black border border-slate-700 rounded-xl text-xs text-white" />
+        <input type="text" oninput="filterLeiameCards(this.value)" placeholder="Buscar no manual (ex: cifra txt, reaper, biblia, fundos)..." class="w-full sm:w-72 px-3 py-2 bg-black border border-slate-700 rounded-xl text-xs text-white" />
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
@@ -145,7 +160,6 @@ function ensureLeiameDomAndNav() {
     mainEl.appendChild(sec);
   }
 
-  // Botão no topo (desktop)
   const topNav = document.querySelector("header nav");
   if (topNav && !document.getElementById("tab-leiame")) {
     const b = document.createElement("button");
@@ -157,7 +171,6 @@ function ensureLeiameDomAndNav() {
     topNav.appendChild(b);
   }
 
-  // Botão no Menu Lateral (Drawer)
   const drawerList = document.querySelector("#side-drawer .space-y-1\\.5");
   const drawerDivider = drawerList ? drawerList.querySelector(".pt-2.border-t") : null;
   if (drawerList && !document.getElementById("drawer-tab-leiame")) {
@@ -172,20 +185,14 @@ function ensureLeiameDomAndNav() {
   }
 }
 
-// ============================================================================
-// ORGANIZA MENU LATERAL (ORDEM ALFABÉTICA + SÓ BADGES DE MÚSICAS E REPERTÓRIOS)
-// E NORMALIZA O HEADER SUPERIOR PARA NÃO ESTOURAR / CORTAR NAS BORDAS
-// ============================================================================
 function doxaNormalizeMenusAndLayout() {
   ensureLeiameDomAndNav();
 
-  // 1. Atualiza versão no cabeçalho do menu lateral
   const menuVer = document.querySelector("#side-drawer span.text-\\[10px\\]");
-  if (menuVer && menuVer.textContent.includes("Menu")) {
-    menuVer.textContent = "DOXA v6.4.2";
+  if (menuVer && (menuVer.textContent.includes("Menu") || menuVer.textContent.includes("DOXA"))) {
+    menuVer.textContent = "DOXA v6.5.0";
   }
 
-  // 2. Menu Lateral: remove todos os badges exceto Banco de Músicas e Repertórios, e ordena A-Z!
   const drawerList = document.querySelector("#side-drawer .space-y-1\\.5");
   if (drawerList) {
     const divider = drawerList.querySelector(".pt-2.border-t");
@@ -194,7 +201,6 @@ function doxaNormalizeMenusAndLayout() {
     navButtons.forEach(btn => {
       const keepBadge = (btn.id === "drawer-tab-musicas" || btn.id === "drawer-tab-repertorios");
       if (!keepBadge) {
-        // Remove qualquer 2º filho (badge à direita: Novo, 5 Músicas, Palco, 12 Tons, 3.2, Ao Vivo, v1.1, Form...)
         const directSpans = Array.from(btn.children).filter(c => c.tagName === "SPAN");
         if (directSpans.length > 1) {
           for (let i = 1; i < directSpans.length; i++) directSpans[i].remove();
@@ -214,16 +220,13 @@ function doxaNormalizeMenusAndLayout() {
     });
   }
 
-  // 3. Header Superior (Desktop): remove badge "3.2" de VS/Mixer, força linha única e ordena limpo
   const vsBadgeTop = document.getElementById("badge-total-vs");
   if (vsBadgeTop) vsBadgeTop.remove();
 
   const topNav = document.querySelector("header nav");
   if (topNav) {
     const topBtns = Array.from(topNav.children).filter(el => el.tagName === "BUTTON");
-    topBtns.forEach(btn => {
-      btn.classList.add("whitespace-nowrap", "shrink-0");
-    });
+    topBtns.forEach(btn => btn.classList.add("whitespace-nowrap", "shrink-0"));
   }
 }
 
@@ -231,7 +234,7 @@ const _prevSwitchTabBeforeLeiame = switchTab;
 switchTab = function(tab) {
   ensureLeiameDomAndNav();
   if (tab === "leiame") {
-    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio", "remote", "projecao", "leiame"].forEach(t => {
+    ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios", "gdrum", "pads", "partituras", "medleys", "celula", "ensaio", "remote", "projecao", "paineis", "biblia", "fundos", "leiame"].forEach(t => {
       document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== "leiame");
     });
     const pill = document.getElementById("active-tab-pill");
@@ -244,6 +247,5 @@ switchTab = function(tab) {
   _prevSwitchTabBeforeLeiame(tab);
 };
 
-// Executa imediatamente e também após o DOM estabilizar (para pegar todos os módulos)
 doxaNormalizeMenusAndLayout();
 setTimeout(doxaNormalizeMenusAndLayout, 150);
