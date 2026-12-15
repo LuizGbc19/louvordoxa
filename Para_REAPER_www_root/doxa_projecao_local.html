@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DOXA Projeção Local (REAPER Direto) — v1.4</title>
+  <title>DOXA Projeção Local (REAPER Direto) — v1.5</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Ops+One&family=Cinzel:wght@700;900&family=Great+Vibes&family=Pacifico&display=swap" rel="stylesheet" />
   <style>
     body { background: #000000; color: #f4f4f5; font-family: Inter, -apple-system, sans-serif; }
     .gold-border { border-color: rgba(201, 164, 73, 0.35); }
@@ -14,6 +15,15 @@
     input[type="range"] { accent-color: #c9a449; }
     .ext-tab { padding: 6px 8px; border-radius: 10px; font-size: 11px; font-weight: 800; color: #a1a1aa; cursor: pointer; flex: 1; text-align: center; }
     .ext-tab.active { background: #c9a449; color: #000000; }
+    .color-dot { width: 22px; height: 22px; border-radius: 999px; border: 2px solid #27272a; cursor: pointer; transition: transform 0.15s; }
+    .color-dot.active { border-color: #ffffff; transform: scale(1.18); box-shadow: 0 0 0 2px rgba(232,200,114,0.8); }
+    #mini-text.mini-exaltado .ex-top { display:block; font-family:'Great Vibes',cursive; font-size:1.35em; line-height:0.9; margin-bottom:-0.15em; }
+    #mini-text.mini-exaltado .ex-hero { display:block; font-family:'Black Ops One',sans-serif; font-size:1.15em; text-transform:uppercase; transform:skewX(-7deg); }
+    #mini-text.mini-poster { position:relative; }
+    #mini-text.mini-poster .ps-back { display:block; font-family:'Anton',sans-serif; font-size:2.1em; line-height:0.9; color:#ffd8c2; text-transform:uppercase; }
+    #mini-text.mini-poster .ps-badge { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%) rotate(-1.2deg); background:#d94f38; color:#fff3e6; font-size:0.55em; font-weight:900; padding:2px 8px; border-radius:4px; white-space:nowrap; text-transform:uppercase; }
+    #mini-text.mini-misericordia .ms-top { display:block; font-family:'Cinzel',serif; font-size:0.65em; text-transform:uppercase; letter-spacing:0.08em; color:#e0f7fa; }
+    #mini-text.mini-misericordia .ms-hero { display:block; font-family:'Pacifico',cursive; font-size:1.55em; line-height:1.05; color:#d1fae5; }
   </style>
 </head>
 <body class="min-h-screen p-3 sm:p-4">
@@ -23,7 +33,7 @@
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-amber-500/20 border gold-border flex items-center justify-center text-amber-300 font-black">DX</div>
         <div>
-          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.4 — Telão + Timer + Bíblia NBV + Fundos Drive</h1>
+          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.5 — Telão + Timer + Bíblia NBV + Fundos Drive</h1>
           <p class="text-[11px] text-zinc-400">Atalhos: <strong>Espaço</strong> (Avançar) • <strong>S</strong> (Logo) • <strong>B</strong> (Preto) • <strong>E</strong> (Editar)</p>
         </div>
       </div>
@@ -36,6 +46,7 @@
         <button onclick="window.open('./obs.html?mode=retorno','DOXA_RET','width=1100,height=620')" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-amber-300 text-xs font-bold">🎤 Retorno</button>
         <button onclick="window.open('./obs.html','DOXA_OBS','width=1100,height=620')" class="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold">📡 OBS</button>
         <button id="btn-reaper-lyrics" onclick="toggleReaperLyrics()" class="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black">⚡ Letra REAPER: ON</button>
+        <button id="btn-sync-tabs" onclick="toggleSyncReaperTabs()" class="px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black" title="Troca a música e projeta a Capa automaticamente ao mudar a aba no DOXA Remote / REAPER">🔄 Sync Aba: ON</button>
       </div>
     </div>
 
@@ -116,6 +127,30 @@
             </div>
           </div>
           <div id="themes-grid" class="grid grid-cols-2 gap-1.5 max-h-40 overflow-y-auto custom-scroll pr-1"></div>
+
+          <!-- COR / PALETA DO FUNDO -->
+          <div class="pt-1.5 border-t border-zinc-800 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase text-amber-300">🎨 Cor do Fundo</span>
+              <span id="bg-color-label" class="text-[10px] text-zinc-400 font-bold">Original</span>
+            </div>
+            <div id="bg-color-swatches" class="flex flex-wrap items-center gap-1.5">
+              <button onclick="setBgColor('original','Original')" data-col="original" class="color-dot active" style="background:conic-gradient(#e8c872,#3b82f6,#a855f7,#ef4444,#e8c872);" title="Cor Original do Tema"></button>
+              <button onclick="setBgColor('gold','Dourado')" data-col="gold" class="color-dot" style="background:#d4af37;" title="Dourado"></button>
+              <button onclick="setBgColor('blue','Azul Royal')" data-col="blue" class="color-dot" style="background:#2563eb;" title="Azul Royal"></button>
+              <button onclick="setBgColor('teal','Ciano / Teal')" data-col="teal" class="color-dot" style="background:#0d9488;" title="Ciano / Teal"></button>
+              <button onclick="setBgColor('purple','Roxo Worship')" data-col="purple" class="color-dot" style="background:#7c3aed;" title="Roxo Worship"></button>
+              <button onclick="setBgColor('red','Vermelho / Fogo')" data-col="red" class="color-dot" style="background:#dc2626;" title="Vermelho / Fogo"></button>
+              <button onclick="setBgColor('pink','Rosa / Magenta')" data-col="pink" class="color-dot" style="background:#db2777;" title="Rosa / Magenta"></button>
+              <button onclick="setBgColor('green','Esmeralda')" data-col="green" class="color-dot" style="background:#16a34a;" title="Esmeralda"></button>
+              <button onclick="setBgColor('mono','Prata P&B')" data-col="mono" class="color-dot" style="background:linear-gradient(135deg,#fff,#52525b);" title="Prata P&B"></button>
+            </div>
+            <div class="flex items-center gap-2 text-[10px] text-zinc-400 font-bold">
+              <span>Matiz:</span>
+              <input id="bg-hue-slider" type="range" min="0" max="360" step="5" value="0" oninput="setBgHue(this.value)" class="flex-1" />
+            </div>
+          </div>
+
           <div id="drive-fundos-bar" class="hidden pt-1.5 border-t border-zinc-800 space-y-1.5">
             <span class="text-[10px] font-bold uppercase text-amber-300 block">Meus Fundos (Google Drive)</span>
             <div id="drive-fundos-grid" class="grid grid-cols-3 gap-1.5 max-h-28 overflow-y-auto custom-scroll"></div>
@@ -124,6 +159,9 @@
           <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-800 text-[11px]">
             <select onchange="state.textStyle=this.value;broadcastState();" class="px-2 py-1.5 bg-black border border-zinc-700 rounded-lg text-amber-300 font-bold">
               <option value="conferencia" selected>Estilo: Conferência</option>
+              <option value="exaltado">✨ Estilo: Seja Exaltado</option>
+              <option value="poster">🔥 Estilo: Poster Impacto</option>
+              <option value="misericordia">🎨 Estilo: Misericórdia</option>
               <option value="impacto">Estilo: Impacto LED</option>
               <option value="adoracao">Estilo: Adoração Serif</option>
               <option value="minimal">Estilo: Minimalista</option>
@@ -733,6 +771,7 @@
 
     let state = {
       mode: "logo", themeId: "ouro_liquido",
+      bgColor: "original", bgHue: 0,
       customBgUrl: "", customBgType: "",
       customLogoUrl: localStorage.getItem("doxa_proj_custom_logo_v1") || "",
       hideLogoText: false, logoText: "DOXA • LOUVOR E ADORAÇÃO",
@@ -743,8 +782,55 @@
       pixTitle: "CONTRIBUIÇÃO / PIX", pixKey: "", pixMsg: "", pixQrUrl: ""
     };
     let songs = [], repertorios = [], queue = [], activeSongIdx = -1, slides = [], slideIdx = -1;
-    let followReaperLyrics = true, drumReactOn = true, explosionOn = false, audioSens = 1.25;
-    let lastReaperLyric = "", lastRemoteCmdTs = "", lastPushedState = "";
+    let followReaperLyrics = true, syncReaperTabs = true, drumReactOn = true, explosionOn = false, audioSens = 1.25;
+    let lastReaperLyric = "", lastReaperTabName = "", lastRemoteCmdTs = "", lastPushedState = "";
+
+    const BG_COLOR_FILTERS = {
+      original: "none",
+      gold:   "sepia(0.55) saturate(1.75) hue-rotate(-10deg)",
+      blue:   "hue-rotate(190deg) saturate(1.45)",
+      teal:   "hue-rotate(140deg) saturate(1.35)",
+      purple: "hue-rotate(245deg) saturate(1.5)",
+      red:    "hue-rotate(320deg) saturate(1.65)",
+      pink:   "hue-rotate(290deg) saturate(1.6)",
+      green:  "hue-rotate(85deg) saturate(1.35)",
+      mono:   "grayscale(1) contrast(1.15)"
+    };
+
+    function cleanLyricForStage(raw) {
+      return String(raw || "")
+        .replace(/\\n/g, "\n")
+        .replace(/\[[^\]]*\]/g, "")
+        .replace(/\\+/g, "")
+        .split("\n")
+        .map(l => l.trim())
+        .filter(Boolean)
+        .join("\n");
+    }
+
+    function setBgColor(col, label) {
+      state.bgColor = col || "original";
+      document.getElementById("bg-color-label").textContent = label || "Original";
+      document.querySelectorAll("#bg-color-swatches .color-dot").forEach(b => b.classList.toggle("active", b.dataset.col === state.bgColor));
+      broadcastState();
+    }
+
+    function setBgHue(deg) {
+      state.bgColor = "custom";
+      state.bgHue = Number(deg) || 0;
+      document.getElementById("bg-color-label").textContent = `Matiz ${state.bgHue}°`;
+      document.querySelectorAll("#bg-color-swatches .color-dot").forEach(b => b.classList.remove("active"));
+      broadcastState();
+    }
+
+    function toggleSyncReaperTabs(v) {
+      syncReaperTabs = typeof v === "boolean" ? v : !syncReaperTabs;
+      const b = document.getElementById("btn-sync-tabs");
+      if (b) {
+        b.textContent = syncReaperTabs ? "🔄 Sync Aba: ON" : "🔄 Sync Aba: OFF";
+        b.className = syncReaperTabs ? "px-3 py-2 rounded-xl bg-amber-500 text-black text-xs font-black" : "px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-300 text-xs font-bold";
+      }
+    }
     let fullBible = null;
     let timerSeconds = 300, timerRunning = false, timerInterval = null;
 
@@ -832,7 +918,12 @@
       try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(state)); } catch(e) {}
       if (CH) CH.postMessage({ type:"STATE", payload: state });
       renderer.setTheme(state.themeId);
+      const bgFilter = (state.bgColor === "custom")
+        ? `hue-rotate(${Number(state.bgHue) || 0}deg) saturate(1.3)`
+        : (BG_COLOR_FILTERS[state.bgColor] || "none");
+      document.getElementById("mini-canvas").style.filter = bgFilter;
       const bgImg = document.getElementById("mini-bg-img");
+      bgImg.style.filter = bgFilter;
       if (state.customBgUrl && state.customBgType === "image") { bgImg.src = state.customBgUrl; bgImg.classList.remove("hidden"); }
       else bgImg.classList.add("hidden");
 
@@ -843,6 +934,7 @@
       const txtEl = document.getElementById("mini-text");
       const refEl = document.getElementById("mini-ref");
       logoEl.classList.add("hidden");
+      txtEl.className = "text-sm font-black text-white drop-shadow whitespace-pre-line";
 
       if (state.mode === "logo") {
         const src = state.customLogoUrl || DEFAULT_LOGO_URI;
@@ -860,7 +952,21 @@
         txtEl.textContent = `${state.pixTitle}\n${state.pixKey || state.pixMsg}`;
         refEl.classList.add("hidden");
       } else {
-        txtEl.textContent = state.text || "";
+        const clean = cleanLyricForStage(state.text || "");
+        const st = state.textStyle || "conferencia";
+        if (state.mode === "lyric" && ["exaltado", "poster", "misericordia"].includes(st) && clean) {
+          txtEl.classList.add("mini-" + st);
+          const lns = clean.split("\n").filter(Boolean);
+          let top = "", hero = clean;
+          if (lns.length >= 2) { top = lns[0]; hero = lns.slice(1).join(" "); }
+          else { const w = clean.split(/\s+/); if (w.length >= 2) { const c = Math.max(1, Math.floor(w.length/2)); top = w.slice(0,c).join(" "); hero = w.slice(c).join(" "); } }
+          const esc = s => String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;");
+          if (st === "exaltado") txtEl.innerHTML = (top?`<span class="ex-top">${esc(top)}</span>`:"") + `<span class="ex-hero">${esc(hero)}</span>`;
+          else if (st === "poster") txtEl.innerHTML = `<span class="ps-back">${esc(hero)}</span>` + (top?`<span class="ps-badge">${esc(top)}</span>`:"");
+          else txtEl.innerHTML = (top?`<span class="ms-top">${esc(top)}</span>`:"") + `<span class="ms-hero">${esc(hero)}</span>`;
+        } else {
+          txtEl.textContent = clean;
+        }
         refEl.textContent = state.ref || "";
         refEl.classList.toggle("hidden", !state.ref);
       }
@@ -922,23 +1028,106 @@
       if (CH) CH.postMessage({ type:"AUDIO", payload });
     }
 
+    function normMatchStr(s) {
+      return String(s || "")
+        .toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/^\s*\d+\s*[-._)]*\s*/, "")
+        .replace(/\.rpp$/i, "")
+        .replace(/[^a-z0-9\s]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function syncActiveTabFromReaper(tabName) {
+      const cleanName = String(tabName || "").replace(/^\s*\d+\s*[-._)]*\s*/, "").replace(/\.rpp$/i, "").trim();
+      if (!cleanName) return;
+      const targetNorm = normMatchStr(cleanName);
+
+      // 1. Tenta encontrar no roteiro do culto atual
+      let qIdx = queue.findIndex(q => {
+        const qn = normMatchStr(q.musica);
+        return qn && (qn === targetNorm || targetNorm.includes(qn) || qn.includes(targetNorm));
+      });
+
+      let songTitle = cleanName;
+      let songAuthor = "";
+
+      if (qIdx >= 0) {
+        activeSongIdx = qIdx;
+        songTitle = queue[qIdx].musica;
+        songAuthor = queue[qIdx].autor || findAuthor(songTitle);
+      } else {
+        // 2. Tenta encontrar no catálogo completo do DOXA para puxar nome oficial + autor
+        const cat = songs.find(s => {
+          const sn = normMatchStr(s.musica);
+          return sn && (sn === targetNorm || targetNorm.includes(sn) || sn.includes(targetNorm));
+        });
+        if (cat) {
+          songTitle = cat.musica;
+          songAuthor = cat.autor || "";
+        } else if (cleanName.includes(" - ")) {
+          const sp = cleanName.split(" - ");
+          songTitle = sp[0].trim();
+          songAuthor = sp.slice(1).join(" - ").trim();
+        }
+        activeSongIdx = -1;
+      }
+
+      slideIdx = 0;
+      state.songTitle = songTitle;
+      state.songAuthor = songAuthor;
+      document.getElementById("cur-song-title").textContent = songAuthor ? `${songTitle} — ${songAuthor}` : songTitle;
+      renderQueue();
+      slides = [{ type: "title", title: songTitle, author: songAuthor }];
+      renderSlides();
+
+      // Projeta automaticamente a CAPA (Nome + Autor) no Telão ao trocar de aba!
+      state.mode = "title";
+      state.text = songTitle;
+      state.ref = "";
+      state.nextText = "";
+      lastReaperLyric = "";
+      broadcastState();
+    }
+
     function pollReaper() {
-      fetch("/_/TRANSPORT;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/DRUM_PEAKS;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD", { cache:"no-store" })
+      fetch("/_/TRANSPORT;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/DRUM_PEAKS;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD", { cache:"no-store" })
         .then(r => r.text())
         .then(txt => {
           let playing = false;
+          let tabChangedNow = false;
           txt.split("\n").forEach(line => {
             const p = line.split("\t");
             if (p[0]==="TRANSPORT") playing = ((parseInt(p[1],10)||0) & 1) !== 0;
-            else if (p[0]==="EXTSTATE" && p[1]==="DOXA_PLAYLIST" && p[2]==="LYRICS") {
+            else if (p[0]==="EXTSTATE" && p[1]==="DOXA_PLAYLIST" && p[2]==="TABS" && p[3]) {
+              if (syncReaperTabs) {
+                const tabs = p[3].split("|").map(x => {
+                  const sp = x.split(":");
+                  return { idx: sp[0], active: sp[1] === "1", name: sp.slice(2).join(":") };
+                });
+                const act = tabs.find(t => t.active);
+                if (act && act.name && act.name !== lastReaperTabName) {
+                  lastReaperTabName = act.name;
+                  tabChangedNow = true;
+                  syncActiveTabFromReaper(act.name);
+                }
+              }
+            } else if (p[0]==="EXTSTATE" && p[1]==="DOXA_PLAYLIST" && p[2]==="LYRICS") {
               const val = p[3] || "";
-              if (followReaperLyrics && val !== lastReaperLyric) {
+              if (followReaperLyrics && !tabChangedNow && val !== lastReaperLyric) {
                 lastReaperLyric = val;
                 const segs = val.split("|||");
-                const cur = (segs[0]||"").replace(/\\n/g,"\n").trim();
-                const nxt = (segs[1]||"").replace(/\\n/g,"\n").trim();
-                if (cur) { state.mode="lyric"; state.text=cur; state.nextText=nxt; state.ref=""; broadcastState(); }
-                else if (playing && state.mode==="lyric") { state.text=""; state.nextText=nxt; broadcastState(); }
+                const cur = cleanLyricForStage(segs[0] || "");
+                const nxt = cleanLyricForStage(segs[1] || "");
+                const isSpecialMode = (state.mode === "bible" || state.mode === "timer" || state.mode === "pix");
+                if (cur && (!isSpecialMode || playing)) {
+                  state.mode = "lyric"; state.text = cur; state.nextText = nxt; state.ref = "";
+                  broadcastState();
+                } else if (!cur && playing && state.mode === "lyric") {
+                  state.text = ""; state.nextText = nxt;
+                  broadcastState();
+                }
               }
             } else if (p[0]==="EXTSTATE" && p[1]==="DOXA_PLAYLIST" && p[2]==="DRUM_PEAKS" && drumReactOn) {
               const v = (p[3]||"0:0:0").split(":");
@@ -1096,18 +1285,33 @@
       input.value = "";
     }
 
+    const BIBLE_ALIASES = {
+      salmo: "sl", salmos: "sl", sl: "sl", ps: "sl",
+      joao: "jo", jo: "jo", jn: "jo",
+      genesis: "gn", gn: "gn", exodo: "ex", ex: "ex",
+      mateus: "mt", mt: "mt", marcos: "mc", mc: "mc", lucas: "lc", lc: "lc",
+      atos: "at", at: "at", romanos: "rm", rm: "rm",
+      "1corintios": "1co", "1co": "1co", "2corintios": "2co", "2co": "2co",
+      galatas: "gl", gl: "gl", efesios: "ef", ef: "ef", filipenses: "fp", fp: "fp",
+      colossenses: "cl", cl: "cl", hebreus: "hb", hb: "hb", tiago: "tg", tg: "tg",
+      isaias: "is", is: "is", jeremias: "jr", jr: "jr", proverbios: "pv", pv: "pv",
+      apocalipse: "ap", ap: "ap", "1joao": "1jo", "1jo": "1jo", "1pedro": "1pe", "1pe": "1pe"
+    };
+
     function projectBible() {
       const raw = document.getElementById("bible-inp").value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
       const out = document.getElementById("bible-preview");
-      const m = raw.match(/^([1-3]?\s?[a-z]+)\s+(\d+)[\s:.]+(\d+)(?:\s*-\s*(\d+))?$/);
-      if (!m) { out.textContent = "Formato: jo 3 16  ou  sl 23 1-3"; return; }
-      const bk = m[1].replace(/\s+/g, ""), cap = parseInt(m[2],10), v1 = parseInt(m[3],10), v2 = m[4] ? parseInt(m[4],10) : v1;
+      const m = raw.match(/^([1-3]?\s?[a-z]+)\s+(\d+)[\s:.,]+(\d+)(?:\s*-\s*(\d+))?$/);
+      if (!m) { out.textContent = "Formato: jo 3 16  ou  sl 23:1-3  ou  rm 8:28"; return; }
+      const bkRaw = m[1].replace(/\s+/g, "");
+      const bk = BIBLE_ALIASES[bkRaw] || bkRaw;
+      const cap = parseInt(m[2],10), v1 = parseInt(m[3],10), v2 = m[4] ? parseInt(m[4],10) : v1;
       let txt = "", ref = "";
       if (Array.isArray(fullBible)) {
         const book = fullBible.find(b => {
           const ab = String(b.abbrev||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
           const nm = String(b.name||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g,"");
-          return ab === bk || nm.startsWith(bk);
+          return ab === bk || ab === bkRaw || nm === bkRaw || nm.startsWith(bkRaw) || nm.startsWith(bk);
         });
         if (book && book.chapters && book.chapters[cap - 1]) {
           const verses = book.chapters[cap - 1];
@@ -1119,7 +1323,7 @@
       if (!txt && QUICK_VERSES[`${bk} ${cap} ${v1}`]) {
         txt = QUICK_VERSES[`${bk} ${cap} ${v1}`].text; ref = QUICK_VERSES[`${bk} ${cap} ${v1}`].ref;
       }
-      if (!txt) { out.textContent = "Versículo não encontrado."; return; }
+      if (!txt) { out.textContent = "Versículo não encontrado. Verifique livro/capítulo/versículo."; return; }
       out.innerHTML = `<strong class="text-amber-300">${ref}:</strong> ${txt}`;
       state.mode = "bible"; state.text = txt; state.ref = ref; state.nextText = "";
       broadcastState();

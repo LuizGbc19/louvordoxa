@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.5)
+-- DOXA_Playlist_Sync.lua (v3.6)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -161,7 +161,13 @@ end
 local function encode_lyric_text(txt)
   if not txt or txt == "" then return "" end
   local s = txt:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\t", " ")
+  -- Remove marcadores entre colchetes ([Refrao], [Verso], []) e barras invertidas soltas (\)
+  s = s:gsub("%b[]", "")
+  s = s:gsub("\\%s*\n", "\n")
+  s = s:gsub("\\%s*$", "")
+  s = s:gsub("\\", "")
   s = s:gsub("|||", " ")
+  s = s:gsub("^%s+", ""):gsub("%s+$", "")
   s = s:gsub("\n", "\\n")
   return s
 end
