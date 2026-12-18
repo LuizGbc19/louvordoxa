@@ -342,6 +342,23 @@
       font-size: 18px; line-height: 1.5; white-space: pre-wrap; color: #ffffff;
       max-width: 1050px; width: 100%; margin: 0 auto; user-select: text;
     }
+    .time-monitor-box {
+      margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+      background: #060608; border: 1px solid rgba(201,164,73,0.32);
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+    }
+    @media (max-width: 640px) { .time-monitor-box { grid-template-columns: 1fr; } }
+    .tm-block { display: flex; flex-direction: column; gap: 4px; }
+    .tm-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; font-weight: 800; }
+    .tm-lbl { color: #e4e4e7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tm-next { color: #a1a1aa; font-size: 10px; font-weight: 700; }
+    .tm-rem { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 900; color: #facc15; }
+    .tm-bar { height: 7px; border-radius: 999px; background: #18181b; overflow: hidden; }
+    .tm-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #b45309, #facc15); transition: width 0.12s linear; width: 0%; }
+    .tm-fill.song { background: linear-gradient(90deg, #059669, #34d399); }
+    .tm-warn .tm-rem { color: #f87171; animation: tmPulse 0.6s infinite alternate; }
+    .tm-warn .tm-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
+    @keyframes tmPulse { from { opacity: 1; } to { opacity: 0.45; } }
   </style>
 </head>
 <body>
@@ -350,7 +367,7 @@
       <div class="brand-badge">DX</div>
       <div>
         <div class="brand-title">DOXA REMOTE</div>
-        <div class="brand-sub">REAPER Live Control v2.7 • Black & Gold</div>
+        <div class="brand-sub">REAPER Live Control v2.8 • Black & Gold</div>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;">
@@ -383,6 +400,24 @@
         <button class="btn" onclick="sendCmd('40042')">|◀ INÍCIO</button>
         <button class="btn" id="btn-repeat" onclick="toggleLoop()">⟳ LOOP</button>
         <button class="btn" id="btn-loop-rgn" onclick="loopCurrentRegion()">⟳ LOOP REGIÃO</button>
+      </div>
+      <div class="time-monitor-box">
+        <div class="tm-block" id="tm-rgn-block">
+          <div class="tm-row">
+            <span class="tm-lbl" id="tm-rgn-name">Região: —</span>
+            <span class="tm-rem" id="tm-rgn-rem">-00:00</span>
+          </div>
+          <div class="tm-bar"><div class="tm-fill" id="tm-rgn-bar"></div></div>
+          <div class="tm-next" id="tm-rgn-next">Próxima: —</div>
+        </div>
+        <div class="tm-block" id="tm-song-block">
+          <div class="tm-row">
+            <span class="tm-lbl">Música (Restante)</span>
+            <span class="tm-rem" id="tm-song-rem" style="color:#34d399;">-00:00</span>
+          </div>
+          <div class="tm-bar"><div class="tm-fill song" id="tm-song-bar"></div></div>
+          <div class="tm-next" id="tm-song-total">00:00 / 00:00</div>
+        </div>
       </div>
     </section>
 
@@ -1098,6 +1133,8 @@
           }
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'PROJ_STATE') {
           updateRemoteProjStateUi(decodeURIComponent(p[3] || ''));
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'PROJ_LEN') {
+          window.doxaProjLenSec = parseFloat(p[3]) || 0;
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'CHORD_TXT') {
           const rawC = (p[3] || '').replace(/\\n/g, '\n');
           onReceiveLuaChordTxt(rawC);
@@ -1129,6 +1166,58 @@
       if (gotRegions) { regions = newRegions.sort((a, b) => a.start - b.start); }
       if (gotExtTabs) { renderPlaylistTabs(); }
       renderRegions();
+      updateRemoteTimeMonitors();
+    }
+
+    function fmtMmSs(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    }
+
+    function updateRemoteTimeMonitors() {
+      const rgnBlock = document.getElementById('tm-rgn-block');
+      const rgnName = document.getElementById('tm-rgn-name');
+      const rgnRem = document.getElementById('tm-rgn-rem');
+      const rgnBar = document.getElementById('tm-rgn-bar');
+      const rgnNext = document.getElementById('tm-rgn-next');
+      const songRem = document.getElementById('tm-song-rem');
+      const songBar = document.getElementById('tm-song-bar');
+      const songTotal = document.getElementById('tm-song-total');
+      if (!rgnBlock) return;
+
+      const curIdx = getCurrentRegionIndex();
+      if (curIdx >= 0 && regions[curIdx]) {
+        const r = regions[curIdx];
+        const dur = Math.max(0.1, r.end - r.start);
+        const remSec = Math.max(0, r.end - playPos);
+        const pct = Math.max(0, Math.min(100, ((playPos - r.start) / dur) * 100));
+        rgnName.textContent = r.name;
+        rgnRem.textContent = '-' + fmtMmSs(remSec);
+        rgnBar.style.width = pct.toFixed(1) + '%';
+        const nxt = regions[curIdx + 1];
+        rgnNext.textContent = nxt ? ('Próxima: ' + nxt.name) : 'Última região da música';
+        rgnBlock.classList.toggle('tm-warn', isPlaying && remSec > 0 && remSec <= 5.2);
+      } else {
+        rgnName.textContent = 'Região: —';
+        rgnRem.textContent = '-00:00';
+        rgnBar.style.width = '0%';
+        rgnNext.textContent = 'Sem regiões marcadas';
+        rgnBlock.classList.remove('tm-warn');
+      }
+
+      const lastRgnEnd = regions.length ? Math.max(...regions.map(r => r.end || 0)) : 0;
+      const totalDur = Math.max(window.doxaProjLenSec || 0, lastRgnEnd, playPos);
+      if (totalDur > 0.5) {
+        const sRem = Math.max(0, totalDur - playPos);
+        const sPct = Math.max(0, Math.min(100, (playPos / totalDur) * 100));
+        songRem.textContent = '-' + fmtMmSs(sRem);
+        songBar.style.width = sPct.toFixed(1) + '%';
+        songTotal.textContent = `${fmtMmSs(playPos)} / ${fmtMmSs(totalDur)}`;
+      } else {
+        songRem.textContent = '-00:00';
+        songBar.style.width = '0%';
+        songTotal.textContent = `${fmtMmSs(playPos)} / 00:00`;
+      }
     }
 
     function updateLyricsDisplay(curTxt, nxtTxt) {
@@ -1168,7 +1257,7 @@
 
     let pollTick = 0;
     function refreshAll() {
-      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE', { cache: 'no-store' })
+      fetch('/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_LEN', { cache: 'no-store' })
         .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
         .then(txt => { consecutivePollErrors = 0; try { parseReaperResponse(txt); } catch (e) { console.error(e); } })
         .catch(() => {
@@ -1184,7 +1273,7 @@
     function pollLoop() {
       pollTick++;
       const req = (pollTick % 5 === 1)
-        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE'
+        ? '/_/TRANSPORT;TRACK;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_STATE;GET/EXTSTATE/DOXA_PLAYLIST/PROJ_LEN'
         : '/_/TRANSPORT;TRACK;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/FADEOUT_STATE';
       fetch(req, { cache: 'no-store' })
         .then(r => {

@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.6)
+-- DOXA_Playlist_Sync.lua (v3.7)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -9,6 +9,7 @@
 
 local last_tabs_payload = ""
 local last_lyrics_payload = ""
+local last_proj_len_payload = ""
 local last_chord_proj = nil
 local configured_projects = {}
 local pending_note_offs = {}
@@ -464,6 +465,14 @@ local function loop()
     find_and_publish_chord_txt(current_fn)
   end
 
+  -- Publica duracao total exata do projeto atual (para contagem regressiva no Remote e Painel)
+  local proj_len = reaper.GetProjectLength(0) or 0
+  local len_str = string.format("%.2f", proj_len)
+  if len_str ~= last_proj_len_payload then
+    reaper.SetExtState("DOXA_PLAYLIST", "PROJ_LEN", len_str, false)
+    last_proj_len_payload = len_str
+  end
+
   update_live_lyrics()
   update_drum_peaks()
   process_remote_commands()
@@ -487,6 +496,7 @@ reaper.atexit(function()
   reaper.DeleteExtState("DOXA_PLAYLIST", "DRUM_PEAKS", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "PROJ_CMD", false)
   reaper.DeleteExtState("DOXA_PLAYLIST", "PROJ_STATE", false)
+  reaper.DeleteExtState("DOXA_PLAYLIST", "PROJ_LEN", false)
   reaper.DeleteExtState("DOXA_STAGE_SYNC", "STATE", false)
 end)
 

@@ -114,6 +114,16 @@ function renderPaineisView() {
   if (cardsBox) {
     const panels = [
       {
+        title: "DOXA Painel Meia Tela (Notebook + Monitor Tempo)",
+        desc: "Painel unificado em 1 tela para quem toca, opera a mesa e projeta: Prévia Ao Vivo da TV + REAPER (Play, Fade 5s + Logo automático, Loop na Região, Só Voz, Abas, Regiões e Mixer Rápido) + Slides, Bíblia NBV, Timer, Pix, Temas e Cores.",
+        icon: "fa-gauge-high",
+        path: "/doxa_cockpit.html",
+        win: "DOXA_COCKPIT_TOUCH",
+        badge: "Notebook Meia Tela",
+        dlPath: "./Para_REAPER_www_root/doxa_cockpit.html",
+        dlName: "doxa_cockpit.html"
+      },
+      {
         title: "DOXA Projeção (Operador do Telão)",
         desc: "Painel completo com Roteiro do culto, Capa (Nome+Autor), 14 Temas (Natal/Ano Novo), Fundos do Drive, Timer, Bíblia NBV, Pix, Bateria REAPER e Letra REAPER sem atraso.",
         icon: "fa-tv",
@@ -246,10 +256,11 @@ function ensurePaineisDomAndNav() {
         </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/doxa_projecao_local.html','doxa_projecao_local.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ doxa_projecao_local.html</button>
+          <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/doxa_cockpit.html','doxa_cockpit.html')" class="px-3 py-2 rounded-xl bg-black border border-amber-500/50 hover:border-amber-400 text-xs font-bold text-amber-300">⬇ doxa_cockpit.html (Meia Tela)</button>
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/telao_local.html','telao_local.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ telao_local.html</button>
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/doxa_reaper_remote.html','doxa_reaper_remote.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ doxa_reaper_remote.html</button>
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/obs.html','obs.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ obs.html</button>
-          <button type="button" onclick="downloadLocalReaperAsset('./DOXA_Playlist_Sync.lua','DOXA_Playlist_Sync.lua')" class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-xs font-extrabold text-amber-300">⬇ DOXA_Playlist_Sync.lua (v3.5)</button>
+          <button type="button" onclick="downloadLocalReaperAsset('./DOXA_Playlist_Sync.lua','DOXA_Playlist_Sync.lua')" class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-xs font-extrabold text-amber-300">⬇ DOXA_Playlist_Sync.lua (v3.7)</button>
           <button type="button" onclick="downloadLocalReaperAsset('./data/pt_nbv.json','pt_nbv.json')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ pt_nbv.json (Bíblia NBV)</button>
         </div>
       </div>
