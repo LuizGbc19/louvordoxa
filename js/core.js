@@ -206,14 +206,14 @@
       if (icon) icon.classList.add("fa-spin");
       const cached = await dbGet("catalog", "vsFolders");
       if (cached && cached.length > 0 && !forceRefresh) {
-        vsFolders = cached; document.getElementById("vs-folders-count").textContent = vsFolders.length; renderVsFoldersList();
+        vsFolders = cached.sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR", { sensitivity: "base", numeric: true })); document.getElementById("vs-folders-count").textContent = vsFolders.length; renderVsFoldersList();
       } else listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400">A carregar pastas...</div>`;
       if (!navigator.onLine || !scriptUrl) { if (icon) icon.classList.remove("fa-spin"); return; }
       try {
         const res = await fetch(`${scriptUrl}?action=listarPastasVs&t=${Date.now()}`);
         const data = await res.json();
         if (data && data.status === "ok" && Array.isArray(data.pastas)) {
-          vsFolders = data.pastas; await dbPut("catalog", "vsFolders", vsFolders);
+          vsFolders = data.pastas.sort((a, b) => String(a.nome || "").localeCompare(String(b.nome || ""), "pt-BR", { sensitivity: "base", numeric: true })); await dbPut("catalog", "vsFolders", vsFolders);
           document.getElementById("vs-folders-count").textContent = vsFolders.length;
           const _bVs = document.getElementById("badge-total-vs"); if (_bVs) _bVs.textContent = vsFolders.length;
           const _dVs = document.getElementById("drawer-badge-vs"); if (_dVs) _dVs.textContent = vsFolders.length;
@@ -1223,6 +1223,17 @@
       };
     }
 
+    function sortSongsAlphabetically(list) {
+      if (!Array.isArray(list)) return list;
+      return list.sort((a, b) =>
+        String((a && a.musica) || "").trim().localeCompare(
+          String((b && b.musica) || "").trim(),
+          "pt-BR",
+          { sensitivity: "base", numeric: true }
+        )
+      );
+    }
+
     async function syncFromGoogleSheet(manualAdmin = false) {
       if (manualAdmin && !isAdmin) return;
       const icon = document.getElementById("sync-icon");
@@ -1230,7 +1241,7 @@
       try {
         const cached = await dbGet("catalog", "mainData");
         if (cached && Array.isArray(cached.songs) && cached.songs.length > 0) {
-          songs = cached.songs; repertorios = cached.repertorios || [];
+          songs = sortSongsAlphabetically(cached.songs); repertorios = cached.repertorios || [];
           await refreshOfflineKeysCache(); renderSongs(); renderRepertorios(); renderRelatorios();
           updateConnectionBadge(true, songs.length, !navigator.onLine);
         }
@@ -1238,15 +1249,23 @@
         const res = await fetch(scriptUrl + "?t=" + Date.now());
         const data = await res.json();
         if (data && Array.isArray(data.songs)) {
-          songs = data.songs; repertorios = data.repertorios || [];
+          songs = sortSongsAlphabetically(data.songs); repertorios = data.repertorios || [];
           if (data.folderUrl) fixedFolderUrl = data.folderUrl;
           if (data.constantes) sheetConstants = Object.assign(sheetConstants, data.constantes);
-          await dbPut("catalog", "mainData", { songs, repertorios, constantes: sheetConstants, folderUrl: fixedFolderUrl });
+          await sortSongsAlphabetically(songs);
+      dbPut("catalog", "mainData", { songs, repertorios, constantes: sheetConstants, folderUrl: fixedFolderUrl });
           await refreshOfflineKeysCache(); renderSongs(); renderRepertorios(); renderRelatorios();
           updateConnectionBadge(true, songs.length, false);
           if (manualAdmin) closeConnectionModal();
         }
-      } catch (e) {} finally { if (icon) icon.classList.remove("fa-spin"); }
+      } catch (e) {
+        console.error("Erro ao sincronizar planilha DOXA:", e);
+        if (songs.length === 0) {
+          const b = document.getElementById("status-badge"), lp = document.getElementById("landing-status-pill");
+          if (b) b.textContent = "Falha ao sincronizar (verifique internet)";
+          if (lp) lp.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i>Toque para entrar (sem sync)`;
+        }
+      } finally { if (icon) icon.classList.remove("fa-spin"); }
     }
 
     async function pushToGoogleSheet(payload) {
@@ -1310,7 +1329,7 @@
         if (s.tom) tomSet.add(s.tom.trim());
         if (s.tempo && String(s.tempo).trim()) tempoSet.add(String(s.tempo).trim());
       });
-      const tags = Array.from(tagSet).sort(), curTag = document.getElementById("filter-tag").value, curTom = document.getElementById("filter-tom").value;
+      const tags = Array.from(tagSet).sort((a, b) => a.localeCompare(b, "pt-BR", { sensitivity: "base" })), curTag = document.getElementById("filter-tag").value, curTom = document.getElementById("filter-tom").value;
       document.getElementById("filter-tag").innerHTML = `<option value="">Todas as Categorias (${tags.length})</option>` + tags.map(t => `<option value="${t}">${t}</option>`).join("");
       document.getElementById("filter-tag").value = curTag;
       document.getElementById("filter-tom").innerHTML = `<option value="">Todos os Tons</option>` + Array.from(tomSet).sort().map(t => `<option value="${t}">Tom: ${t}</option>`).join("");

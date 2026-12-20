@@ -1167,24 +1167,9 @@
       } catch (e) {}
 
       var DOXA_GAS_URL = "https://script.google.com/macros/s/AKfycbxHqR0nh7ngy0NhlKdqNq6lCrOCjV06mlQeXBoI5qXA1hwR4D8JBX1rj1NFQaBaVyyKzA/exec";
-      function pollGasBackup() {
-        try {
-          var gx = new XMLHttpRequest();
-          gx.open("GET", DOXA_GAS_URL + "?action=castGet&sala=" + encodeURIComponent(salaRaw) + "&_=" + Date.now(), true);
-          gx.timeout = 8000;
-          gx.onreadystatechange = function() {
-            if (gx.readyState === 4 && gx.status === 200 && gx.responseText) {
-              try {
-                var res = JSON.parse(gx.responseText);
-                if (res && res.status === "ok" && res.data) {
-                  handleIncomingText(res.data, "gas_" + (res.ts || ""));
-                }
-              } catch (eG) {}
-            }
-          };
-          gx.send();
-        } catch (eG2) {}
-      }
+      var gasBusy = false;
+      var ntfyBusy = false;
+      var lastSseMsgAt = 0;
 
       var pill = document.createElement("div");
       pill.id = "doxa-cast-status";
@@ -1197,13 +1182,15 @@
 
       function handleIncomingText(rawStr, msgId) {
         if (!rawStr) return;
-        if (msgId && msgId === lastMsgId) return;
+        if (msgId && msgId.indexOf("ntfy_") === 0 && msgId === lastMsgId) return;
         try {
           var parsed = JSON.parse(rawStr);
-          if (parsed && parsed.ts && parsed.ts < lastTs) return;
-          if (parsed && parsed.ts) lastTs = parsed.ts;
+          if (!parsed || parsed.type !== "STATE" || !parsed.payload) return;
+          var incomingTs = Number(parsed.ts || 0);
+          if (incomingTs > 0 && incomingTs <= lastTs) return;
+          if (incomingTs > 0) lastTs = incomingTs;
           if (msgId) lastMsgId = msgId;
-          if (parsed && parsed.type === "STATE" && parsed.payload && typeof applyState === "function") {
+          if (typeof applyState === "function") {
             applyState(parsed.payload);
             pill.textContent = "✓ Sala " + salaRaw + " Conectada";
             setTimeout(function() { pill.style.opacity = "0"; }, 2800);
@@ -1211,32 +1198,64 @@
         } catch (e) {}
       }
 
-      // Polling HTTP compatível com QUALQUER Smart TV (até navegadores antigos sem EventSource)
+      function pollGasBackup() {
+        if (gasBusy) return;
+        gasBusy = true;
+        try {
+          var gx = new XMLHttpRequest();
+          gx.open("GET", DOXA_GAS_URL + "?action=castGet&sala=" + encodeURIComponent(salaRaw) + "&_=" + Date.now(), true);
+          gx.timeout = 8000;
+          gx.onreadystatechange = function() {
+            if (gx.readyState === 4) {
+              gasBusy = false;
+              if (gx.status === 200 && gx.responseText) {
+                try {
+                  var res = JSON.parse(gx.responseText);
+                  if (res && res.status === "ok" && res.data) {
+                    handleIncomingText(res.data, "");
+                  }
+                } catch (eG) {}
+              }
+            }
+          };
+          gx.onerror = gx.ontimeout = function() { gasBusy = false; };
+          gx.send();
+        } catch (eG2) { gasBusy = false; }
+      }
+
+      // Polling HTTP compatível com QUALQUER Smart TV (Samsung Tizen, LG webOS, Android, iOS)
       function pollOnce() {
+        if (ntfyBusy) return;
+        ntfyBusy = true;
         try {
           var xhr = new XMLHttpRequest();
           xhr.open("GET", "https://ntfy.sh/" + topic + "/json?poll=1&since=2h&_=" + Date.now(), true);
           xhr.timeout = 8000;
           xhr.onreadystatechange = function() {
-            if (xhr.readyState === 4 && xhr.status === 200 && xhr.responseText) {
-              var lines = xhr.responseText.trim().split("\n");
-              for (var i = lines.length - 1; i >= 0; i--) {
-                try {
-                  var row = JSON.parse(lines[i]);
-                  if (row && row.event === "message" && row.message) {
-                    handleIncomingText(row.message, row.id);
-                    break;
-                  }
-                } catch (e2) {}
+            if (xhr.readyState === 4) {
+              ntfyBusy = false;
+              if (xhr.status === 200 && xhr.responseText) {
+                var lines = xhr.responseText.trim().split("\n");
+                for (var i = lines.length - 1; i >= 0; i--) {
+                  try {
+                    var row = JSON.parse(lines[i]);
+                    if (row && row.event === "message" && row.message) {
+                      handleIncomingText(row.message, "ntfy_" + row.id);
+                      break;
+                    }
+                  } catch (e2) {}
+                }
               }
             }
           };
+          xhr.onerror = xhr.ontimeout = function() { ntfyBusy = false; };
           xhr.send();
-        } catch (e) {}
+        } catch (e) { ntfyBusy = false; }
       }
 
-      // 1. Puxa o último estado imediatamente
+      // 1. Puxa o último estado imediatamente pelos dois canais (ntfy + Google Apps Script)
       pollOnce();
+      pollGasBackup();
 
       // 2. Abre canal em tempo real (SSE <200ms) se o navegador da TV suportar
       var sseWorking = false;
@@ -1249,9 +1268,10 @@
             setTimeout(function() { pill.style.opacity = "0"; }, 3000);
           };
           es.onmessage = function(ev) {
+            lastSseMsgAt = Date.now();
             try {
               var row = JSON.parse(ev.data);
-              if (row && row.message) handleIncomingText(row.message, row.id);
+              if (row && row.message) handleIncomingText(row.message, "ntfy_" + row.id);
             } catch (e3) {}
           };
           es.onerror = function() {
@@ -1260,15 +1280,12 @@
         } catch (e4) {}
       }
 
-      // 3. Backup automático por polling (ntfy + Google Apps Script) se SSE não estiver disponível ou cair
-      var _pollTick = 0;
+      // 3. Polling contínuo em paralelo (garante TV Samsung + Celular sincronizados mesmo se SSE congelar ou AdBlock bloquear ntfy)
       setInterval(function() {
-        _pollTick++;
-        if (!sseWorking) {
-          pollOnce();
-          if (_pollTick % 2 === 0) pollGasBackup();
-        }
-      }, 1400);
+        var sseQuiet = !sseWorking || (Date.now() - lastSseMsgAt > 6000);
+        if (sseQuiet) pollOnce();
+        pollGasBackup();
+      }, 1500);
     })();
   </script>
 </body>

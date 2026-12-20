@@ -620,7 +620,7 @@ function ensurePaineisDomAndNav() {
                 <span class="text-[10px] font-black uppercase text-emerald-400">DOXA Célula Cast (Sem Notebook)</span>
                 <h3 class="text-sm font-black text-white">Celular Roteando → Smart TV</h3>
               </div>
-              <span id="android-cast-room-code" class="px-2.5 py-1 rounded-xl bg-black border border-amber-500/40 font-mono text-xs font-black text-amber-300">—</span>
+              <button type="button" onclick="window.doxaAndroidEditRoom()" title="Clique para digitar o mesmo código de sala de outro aparelho" id="android-cast-room-code" class="px-2.5 py-1 rounded-xl bg-black hover:bg-amber-500 hover:text-black border border-amber-500/40 font-mono text-xs font-black text-amber-300 transition">—</button>
             </div>
             <p id="android-cast-status" class="text-xs text-amber-200 bg-black border border-slate-800 rounded-xl px-3 py-2">
               Sala pronta automaticamente! Na Smart TV, acesse /tv.html e digite os 4 números acima — ou leia o QR Code abaixo.

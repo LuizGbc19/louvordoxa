@@ -40,7 +40,11 @@ function doGet(e) {
   if (action === 'castGet') {
     var salaG = String((e.parameter && e.parameter.sala) || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     var rawG = salaG ? CacheService.getScriptCache().get('DOXA_CAST_' + salaG) : null;
-    return ContentService.createTextOutput(JSON.stringify({ status: rawG ? 'ok' : 'empty', data: rawG || '' })).setMimeType(ContentService.MimeType.JSON);
+    var tsG = 0;
+    if (rawG) {
+      try { var pG = JSON.parse(rawG); if (pG && pG.ts) tsG = pG.ts; } catch (eTs) {}
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: rawG ? 'ok' : 'empty', ts: tsG, data: rawG || '' })).setMimeType(ContentService.MimeType.JSON);
   }
   if (action === 'migrarDocxParaTxt') {
     return migrarCifrasDocxParaTxtNoDrive();
@@ -761,6 +765,9 @@ function lerDadosPlanilha() {
     }
   }
 
+  songs.sort(function(a, b) {
+    return String(a.musica || '').trim().localeCompare(String(b.musica || '').trim(), 'pt-BR', { sensitivity: 'base' });
+  });
   var repertorios = Object.keys(repMap).map(function(k) { return repMap[k]; }).reverse();
 
   return ContentService
