@@ -1159,12 +1159,32 @@
 
       var topic = "doxa_celula_cast_v2_" + salaRaw.toLowerCase();
 
-      // Mostra a Logo DOXA imediatamente para a tela nunca ficar vazia/preta
+      // Mostra a Logo DOXA inicialmente apenas se ainda não recebeu estado local
       try {
-        if (typeof applyState === "function") {
+        if (typeof applyState === "function" && (!lastContentKey || lastContentKey.indexOf("undefined") !== -1)) {
           applyState({ mode: "logo", themeId: "ouro_liquido", logoText: "DOXA • SALA " + salaRaw });
         }
       } catch (e) {}
+
+      var DOXA_GAS_URL = "https://script.google.com/macros/s/AKfycbxHqR0nh7ngy0NhlKdqNq6lCrOCjV06mlQeXBoI5qXA1hwR4D8JBX1rj1NFQaBaVyyKzA/exec";
+      function pollGasBackup() {
+        try {
+          var gx = new XMLHttpRequest();
+          gx.open("GET", DOXA_GAS_URL + "?action=castGet&sala=" + encodeURIComponent(salaRaw) + "&_=" + Date.now(), true);
+          gx.timeout = 8000;
+          gx.onreadystatechange = function() {
+            if (gx.readyState === 4 && gx.status === 200 && gx.responseText) {
+              try {
+                var res = JSON.parse(gx.responseText);
+                if (res && res.status === "ok" && res.data) {
+                  handleIncomingText(res.data, "gas_" + (res.ts || ""));
+                }
+              } catch (eG) {}
+            }
+          };
+          gx.send();
+        } catch (eG2) {}
+      }
 
       var pill = document.createElement("div");
       pill.id = "doxa-cast-status";
@@ -1240,9 +1260,14 @@
         } catch (e4) {}
       }
 
-      // 3. Backup automático por polling se SSE não estiver disponível ou cair
+      // 3. Backup automático por polling (ntfy + Google Apps Script) se SSE não estiver disponível ou cair
+      var _pollTick = 0;
       setInterval(function() {
-        if (!sseWorking) pollOnce();
+        _pollTick++;
+        if (!sseWorking) {
+          pollOnce();
+          if (_pollTick % 2 === 0) pollGasBackup();
+        }
       }, 1400);
     })();
   </script>

@@ -2413,19 +2413,30 @@
       });
     }
 
-    // Identifica se uma palavra isolada é um acorde musical válido
+    // Identifica se uma palavra isolada é um acorde musical válido (suporta F7M(9), Am7(11), C(add9), G/B, D4(7/9), etc.)
     function isMusicalChordToken(word) {
       if (!word) return false;
-      const clean = word.replace(/^[(\[]+|[)\],.;:]+$/g, "");
-      return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?$/.test(clean);
+      let clean = String(word).trim().replace(/^[,.;:|~-]+|[,.;:|~-]+$/g, "");
+      if (!clean) return false;
+      while ((clean.startsWith("(") && clean.endsWith(")")) || (clean.startsWith("[") && clean.endsWith("]"))) {
+        clean = clean.slice(1, -1).trim();
+      }
+      if (clean.startsWith("(") && !clean.includes(")")) clean = clean.slice(1);
+      if (clean.endsWith(")") && !clean.includes("(")) clean = clean.slice(0, -1);
+      clean = clean.replace(/[\[\]]/g, "");
+      return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º|7M|7\+)?(?:2|4|5|6|7|9|11|13|M|m|maj|sus|add|dim|aug|\+|-|°|º)*(?:\((?:[#b+-]?(?:\d+|add\d+|sus\d+|maj\d+|M|dim|aug)|\/|\s|,)+\))?(?:\/[A-G][#b]?)?$/.test(clean);
     }
 
     // Verifica se uma linha inteira é uma linha de cifras (como no Cifra Club)
     function isChordLine(line) {
-      const trimmed = line.trim();
+      const trimmed = String(line || "").trim();
       if (!trimmed) return false;
-      // Remove marcadores de seção como [Intro], [Refrão], (2x)
-      const withoutSections = trimmed.replace(/\[.*?\]|\(.*?x\)/gi, " ").trim();
+      // Remove marcadores de seção como [Intro], [Refrão], (2x), separadores | e -
+      const withoutSections = trimmed
+        .replace(/\[.*?\]|\(\s*\d+\s*x\s*\)/gi, " ")
+        .replace(/[|~–—]/g, " ")
+        .replace(/\s+-\s+/g, " ")
+        .trim();
       if (!withoutSections) return true;
       const tokens = withoutSections.split(/\s+/).filter(Boolean);
       if (tokens.length === 0) return false;

@@ -188,14 +188,25 @@ function startAndroidCastRoom(regenerate = false) {
   broadcastAndroidCastState();
 }
 
+let _doxaCastLocalChannel = null;
+function ensureDoxaCastLocalChannel() {
+  if (_doxaCastLocalChannel || !("BroadcastChannel" in window)) return _doxaCastLocalChannel;
+  try {
+    _doxaCastLocalChannel = new BroadcastChannel("doxa_projecao_v1");
+    _doxaCastLocalChannel.onmessage = (ev) => {
+      if (ev && ev.data && ev.data.type === "REQUEST_STATE") {
+        _doxaCastLocalChannel.postMessage({ type: "STATE", payload: androidCastState });
+      }
+    };
+  } catch (e) {}
+  return _doxaCastLocalChannel;
+}
+
 function broadcastAndroidCastState() {
   try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(androidCastState)); } catch (e) {}
   try {
-    if ("BroadcastChannel" in window) {
-      const ch = new BroadcastChannel("doxa_projecao_v1");
-      ch.postMessage({ type: "STATE", payload: androidCastState });
-      ch.close();
-    }
+    const ch = ensureDoxaCastLocalChannel();
+    if (ch) ch.postMessage({ type: "STATE", payload: androidCastState });
   } catch (e) {}
 
   const pv = document.getElementById("android-cast-live-preview");
@@ -213,15 +224,29 @@ function broadcastAndroidCastState() {
   const topic = getAndroidCastTopic();
   const packet = JSON.stringify({ type: "STATE", ts: Date.now(), payload: androidCastState });
 
+  // Backup paralelo no Google Apps Script (nunca bloqueado por AdBlock/TV)
+  if (typeof scriptUrl !== "undefined" && scriptUrl && packet.length < 3500) {
+    fetch(`${scriptUrl}?action=castSet&sala=${encodeURIComponent(androidCastRoom)}&data=${encodeURIComponent(packet)}`, { mode: "no-cors" }).catch(() => {});
+  }
+
+  // Envio principal via ntfy.sh (com fallback automático no-cors caso extensão/AdBlock bloqueie leitura de header)
   fetch("https://ntfy.sh/" + topic, {
     method: "POST",
     body: packet
   }).then(r => {
     if (st) st.textContent = r.ok
-      ? `✓ No ar na Sala ${androidCastRoom}! (Abra ${getAndroidCastShortTvUrl()} na TV e digite ${androidCastRoom})`
+      ? `✓ No ar na Sala ${androidCastRoom}! (Na TV, acesse /tv.html e digite ${androidCastRoom})`
       : `⚠️ Falha temporária (${r.status}). Toque em "Reenviar".`;
   }).catch(() => {
-    if (st) st.textContent = `⚠️ Sem internet para enviar à TV (verifique dados móveis roteados).`;
+    fetch("https://ntfy.sh/" + topic, {
+      method: "POST",
+      mode: "no-cors",
+      body: packet
+    }).then(() => {
+      if (st) st.textContent = `✓ Enviado p/ Sala ${androidCastRoom} (Modo Compatibilidade). Se usar AdBlock, libere ntfy.sh.`;
+    }).catch(() => {
+      if (st) st.textContent = `✓ Tela local atualizada (Nuvem ntfy.sh bloqueada pelo navegador/AdBlock — desative o bloqueador para enviar à TV).`;
+    });
   });
 }
 

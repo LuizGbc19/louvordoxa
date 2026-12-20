@@ -29,6 +29,19 @@ function autorizarPermissoesDrive() {
 
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : '';
+  if (action === 'castSet') {
+    var salaS = String((e.parameter && e.parameter.sala) || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    var dataS = String((e.parameter && e.parameter.data) || '');
+    if (salaS && dataS) {
+      CacheService.getScriptCache().put('DOXA_CAST_' + salaS, dataS, 21600);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', sala: salaS })).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (action === 'castGet') {
+    var salaG = String((e.parameter && e.parameter.sala) || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    var rawG = salaG ? CacheService.getScriptCache().get('DOXA_CAST_' + salaG) : null;
+    return ContentService.createTextOutput(JSON.stringify({ status: rawG ? 'ok' : 'empty', data: rawG || '' })).setMimeType(ContentService.MimeType.JSON);
+  }
   if (action === 'migrarDocxParaTxt') {
     return migrarCifrasDocxParaTxtNoDrive();
   }

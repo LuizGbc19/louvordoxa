@@ -1,4 +1,4 @@
-const CACHE_NAME = "doxa-pwa-v6.8.2";
+const CACHE_NAME = "doxa-pwa-v6.8.3";
 const ASSETS = [
   "./",
   "./index.html",
