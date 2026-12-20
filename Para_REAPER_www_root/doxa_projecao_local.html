@@ -1039,40 +1039,92 @@
         .trim();
     }
 
-    function syncActiveTabFromReaper(tabName) {
-      const cleanName = String(tabName || "").replace(/^\s*\d+\s*[-._)]*\s*/, "").replace(/\.rpp$/i, "").trim();
-      if (!cleanName) return;
-      const targetNorm = normMatchStr(cleanName);
+    function resolveSongMetaFromTab(tabName, catalogList, queueList) {
+      let clean = String(tabName || "")
+        .replace(/^\s*\d+\s*[-._)]*\s*/, "")
+        .replace(/\.rpp$/i, "")
+        .replace(/\s*\([A-G][#b]?m?(?:\s*[-\/]\s*[A-G][#b]?m?)?\)\s*$/i, "")
+        .trim();
+      if (!clean) return { songTitle: "", songAuthor: "", queueIdx: -1 };
 
-      // 1. Tenta encontrar no roteiro do culto atual
-      let qIdx = queue.findIndex(q => {
-        const qn = normMatchStr(q.musica);
-        return qn && (qn === targetNorm || targetNorm.includes(qn) || qn.includes(targetNorm));
-      });
+      const targetNorm = normMatchStr(clean);
+      const hasDash = clean.includes(" - ");
+      const parts = hasDash ? clean.split(" - ").map(x => x.trim()).filter(Boolean) : [];
+      const partA = parts[0] || "";
+      const partB = parts.length > 1 ? parts.slice(1).join(" - ") : "";
+      const normA = normMatchStr(partA);
+      const normB = normMatchStr(partB);
 
-      let songTitle = cleanName;
-      let songAuthor = "";
-
-      if (qIdx >= 0) {
-        activeSongIdx = qIdx;
-        songTitle = queue[qIdx].musica;
-        songAuthor = queue[qIdx].autor || findAuthor(songTitle);
-      } else {
-        // 2. Tenta encontrar no catálogo completo do DOXA para puxar nome oficial + autor
-        const cat = songs.find(s => {
-          const sn = normMatchStr(s.musica);
-          return sn && (sn === targetNorm || targetNorm.includes(sn) || sn.includes(targetNorm));
-        });
-        if (cat) {
-          songTitle = cat.musica;
-          songAuthor = cat.autor || "";
-        } else if (cleanName.includes(" - ")) {
-          const sp = cleanName.split(" - ");
-          songTitle = sp[0].trim();
-          songAuthor = sp.slice(1).join(" - ").trim();
+      function scoreEntry(item) {
+        const sn = normMatchStr(item.musica);
+        const an = normMatchStr(item.autor);
+        if (!sn) return 0;
+        if (hasDash) {
+          const aMatchB = an && (an === normA || an.includes(normA) || normA.includes(an));
+          const aMatchA = an && (an === normB || an.includes(normB) || normB.includes(an));
+          if (sn === normB && aMatchB) return 100;
+          if (sn === normA && aMatchA) return 100;
+          if (sn === targetNorm) return 95;
+          if (an && targetNorm.includes(sn) && targetNorm.includes(an)) return 85;
+          // Se a aba traz explicitamente "Autor - Música", não sobrescreve com outro artista
+          return 0;
+        } else {
+          if (sn === targetNorm) return 100;
+          if (sn.length >= 4 && (targetNorm.includes(sn) || sn.includes(targetNorm))) {
+            const ratio = Math.min(sn.length, targetNorm.length) / Math.max(sn.length, targetNorm.length);
+            if (ratio >= 0.65) return Math.round(60 + ratio * 30);
+          }
+          return 0;
         }
-        activeSongIdx = -1;
       }
+
+      // 1. Roteiro do culto (se fornecido)
+      if (Array.isArray(queueList) && queueList.length) {
+        let bestQ = -1, bestQScore = 0;
+        queueList.forEach((q, idx) => {
+          const sc = scoreEntry(q);
+          if (sc > bestQScore) { bestQScore = sc; bestQ = idx; }
+        });
+        if (bestQ >= 0) {
+          return { songTitle: queueList[bestQ].musica, songAuthor: queueList[bestQ].autor || "", queueIdx: bestQ };
+        }
+      }
+
+      // 2. Catálogo DOXA
+      if (Array.isArray(catalogList) && catalogList.length) {
+        let bestCat = null, bestScore = 0;
+        catalogList.forEach(s => {
+          const sc = scoreEntry(s);
+          if (sc > bestScore) { bestScore = sc; bestCat = s; }
+        });
+        if (bestCat) {
+          return { songTitle: bestCat.musica, songAuthor: bestCat.autor || "", queueIdx: -1 };
+        }
+      }
+
+      // 3. Fallback inteligente para "Autor - Música" vs "Música - Autor"
+      if (hasDash && partA && partB) {
+        const list = Array.isArray(catalogList) ? catalogList : [];
+        const aIsAuthor = list.some(s => { const an = normMatchStr(s.autor); return an && (an === normA || an.includes(normA) || normA.includes(an)); });
+        const bIsAuthor = list.some(s => { const an = normMatchStr(s.autor); return an && (an === normB || an.includes(normB) || normB.includes(an)); });
+        const bIsSong   = list.some(s => normMatchStr(s.musica) === normB);
+        const aIsSong   = list.some(s => normMatchStr(s.musica) === normA);
+
+        if ((aIsAuthor && !bIsAuthor) || (bIsSong && !aIsSong)) {
+          return { songTitle: partB, songAuthor: partA, queueIdx: -1 };
+        }
+        return { songTitle: partA, songAuthor: partB, queueIdx: -1 };
+      }
+
+      return { songTitle: clean, songAuthor: "", queueIdx: -1 };
+    }
+
+    function syncActiveTabFromReaper(tabName) {
+      const meta = resolveSongMetaFromTab(tabName, songs, queue);
+      if (!meta.songTitle) return;
+      activeSongIdx = meta.queueIdx;
+      const songTitle = meta.songTitle;
+      const songAuthor = meta.songAuthor || (meta.queueIdx >= 0 ? findAuthor(songTitle) : "");
 
       slideIdx = 0;
       state.songTitle = songTitle;

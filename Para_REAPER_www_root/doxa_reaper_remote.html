@@ -1196,7 +1196,8 @@
         rgnBar.style.width = pct.toFixed(1) + '%';
         const nxt = regions[curIdx + 1];
         rgnNext.textContent = nxt ? ('Próxima: ' + nxt.name) : 'Última região da música';
-        rgnBlock.classList.toggle('tm-warn', isPlaying && remSec > 0 && remSec <= 5.2);
+        const playingNow = (playState & 1) !== 0;
+        rgnBlock.classList.toggle('tm-warn', playingNow && remSec > 0 && remSec <= 5.2);
       } else {
         rgnName.textContent = 'Região: —';
         rgnRem.textContent = '-00:00';

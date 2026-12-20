@@ -863,17 +863,55 @@
     function closeReaperModal() { document.getElementById("reaper-modal").classList.add("hidden"); document.getElementById("reaper-modal").classList.remove("flex"); }
     function abrirReaperAtualPalco() { const sel = document.getElementById("palco-select-repertorio"); if (sel && sel.value) openReaperModal(Number(sel.value)); }
 
-    function measureBlobAudioDuration(blob) {
-      return new Promise((resolve) => {
+    async function parseWavHeaderDuration(blob) {
+      try {
+        if (!blob || blob.size < 44) return 0;
+        const head = new DataView(await blob.slice(0, Math.min(blob.size, 65536)).arrayBuffer());
+        if (head.getUint32(0, false) !== 0x52494646 || head.getUint32(8, false) !== 0x57415645) return 0; // RIFF/WAVE
+        let offset = 12, byteRate = 0, dataSize = 0;
+        while (offset + 8 <= head.byteLength) {
+          const id = head.getUint32(offset, false);
+          const sz = head.getUint32(offset + 4, true);
+          if (id === 0x666d7420 && offset + 20 <= head.byteLength) { // "fmt "
+            byteRate = head.getUint32(offset + 16, true);
+          } else if (id === 0x64617461) { // "data"
+            dataSize = sz;
+            break;
+          }
+          offset += 8 + sz + (sz % 2);
+        }
+        if (byteRate > 0 && dataSize > 0) return dataSize / byteRate;
+      } catch (e) {}
+      return 0;
+    }
+
+    async function measureBlobAudioDuration(blob) {
+      if (!blob || !blob.size) return 0;
+      const wavDur = await parseWavHeaderDuration(blob);
+      if (wavDur > 0 && isFinite(wavDur)) return wavDur;
+
+      const htmlDur = await new Promise((resolve) => {
+        let settled = false;
+        let url = "";
+        const done = (val) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (url) try { URL.revokeObjectURL(url); } catch (e) {}
+          resolve((val && isFinite(val) && val > 0) ? val : 0);
+        };
+        const timer = setTimeout(() => done(0), 5000);
         try {
-          const url = URL.createObjectURL(blob);
+          url = URL.createObjectURL(blob);
           const a = new Audio();
           a.preload = "metadata";
-          a.onloadedmetadata = () => { const d = a.duration; URL.revokeObjectURL(url); resolve((d && isFinite(d)) ? d : 0); };
-          a.onerror = () => { URL.revokeObjectURL(url); resolve(0); };
+          a.onloadedmetadata = () => done(a.duration);
+          a.ondurationchange = () => { if (a.duration && isFinite(a.duration) && a.duration > 0) done(a.duration); };
+          a.onerror = () => done(0);
           a.src = url;
-        } catch (e) { resolve(0); }
+        } catch (e) { done(0); }
       });
+      return htmlDur;
     }
 
     async function getMaxDurationFromLocalFiles(fileEntryList) {
@@ -6043,7 +6081,7 @@
                   inlineMidiBlock
                 });
               }
-              if (maxDur > 15) songLenSec = Math.ceil(maxDur);
+              if (maxDur > 15) songLenSec = Math.ceil(maxDur) + 1;
             }
           } else if (chosenRef) {
             const driveFolder = vsFolders.find(f => f.folderRef === chosenRef);
@@ -6134,7 +6172,7 @@
                   let inlineMidiBlock = null;
                   if (isMidiFile && fileBytes) {
                     inlineMidiBlock = parseStandardMidiBytesToReaperSource(fileBytes, fallbackSec, bpmNum);
-                  } else if (!isMidiFile && maxMeasuredSec === 0 && fileBlob) {
+                  } else if (!isMidiFile && fileBlob) {
                     // Mede a duração apenas na primeira faixa de áudio válida da música (economiza CPU/RAM)
                     const dur = await measureBlobAudioDuration(fileBlob);
                     if (dur > maxMeasuredSec) maxMeasuredSec = dur;
@@ -6181,14 +6219,14 @@
                     updateProgressUi(`⚡ Extra (${i + 1}/${items.length}): ${extraName}`);
                   });
                 }
-                if (maxMeasuredSec > 15) songLenSec = Math.ceil(maxMeasuredSec);
+                if (maxMeasuredSec > 15) songLenSec = Math.ceil(maxMeasuredSec) + 1;
               } else {
                 const refAudioTrack = faixas.find(fx => !/\.(mid|midi)$/i.test(fx.nomeArquivo || ""));
                 if (refAudioTrack) {
                   try {
                     const rawRef = await fetchTrackCachedOrNetwork(refAudioTrack.audioRef, false);
                     const realDur = await measureBlobAudioDuration(new Blob([base64ToUint8Array(rawRef.base64)], { type: rawRef.mimeType || "audio/mp4" }));
-                    if (realDur > 15) songLenSec = Math.ceil(realDur);
+                    if (realDur > 15) songLenSec = Math.ceil(realDur) + 1;
                   } catch (e) {}
                 }
                 for (let fIdx = 0; fIdx < faixas.length; fIdx++) {
@@ -7580,7 +7618,7 @@
               songDirHandle = localFolder.handle;
               try { localFolder.files = await scanAudioFilesRecursive(localFolder.handle, ""); } catch (eRescan) {}
               const realDur = await getMaxDurationFromLocalFiles(localFolder.files);
-              if (realDur > 15) songLenSec = Math.ceil(realDur);
+              if (realDur > 15) songLenSec = Math.ceil(realDur) + 1;
               for (const entry of localFolder.files) {
                 let inlineMidiBlock = null;
                 if (/\.(mid|midi)$/i.test(entry.name)) {
@@ -7647,7 +7685,7 @@
                   }
                   let inlineMidiBlock = null;
                   if (isMidiFile && fileBytes) inlineMidiBlock = parseStandardMidiBytesToReaperSource(fileBytes, fallbackSec, bpmNum);
-                  else if (!isMidiFile && maxMeasuredSec === 0 && fileBlob) {
+                  else if (!isMidiFile && fileBlob) {
                     const dur = await measureBlobAudioDuration(fileBlob);
                     if (dur > maxMeasuredSec) maxMeasuredSec = dur;
                   }
@@ -7677,8 +7715,16 @@
                     completed++;
                   });
                 }
-                if (maxMeasuredSec > 15) songLenSec = Math.ceil(maxMeasuredSec);
+                if (maxMeasuredSec > 15) songLenSec = Math.ceil(maxMeasuredSec) + 1;
               } else {
+                const refTrk = faixas.find(fx => !/\.(mid|midi)$/i.test(fx.nomeArquivo || "") && /(click|metronom|bateria|drum|bass|baixo|guia|piano|keys)/i.test(fx.nomeArquivo || "")) || faixas.find(fx => !/\.(mid|midi)$/i.test(fx.nomeArquivo || ""));
+                if (refTrk && navigator.onLine && refTrk.audioRef) {
+                  try {
+                    const rawRef = await fetchTrackCachedOrNetwork(refTrk.audioRef, false);
+                    const rd = await measureBlobAudioDuration(new Blob([base64ToUint8Array(rawRef.base64)], { type: rawRef.mimeType || "audio/mp4" }));
+                    if (rd > 15) songLenSec = Math.ceil(rd) + 1;
+                  } catch (eRefD) {}
+                }
                 for (let fIdx = 0; fIdx < faixas.length; fIdx++) {
                   const fx = faixas[fIdx];
                   const realName = fx.nomeArquivo || `${fx.nomeFaixa || "Faixa_" + (fIdx + 1)}.m4a`;
@@ -8726,7 +8772,7 @@
                       try { const fh = await songDirHandle.getFileHandle(realName, { create: true }); const w = await fh.createWritable(); await w.write(blob); await w.close(); wrote = true; } catch (eW) {}
                     }
                   }
-                  if (measured === 0 && blob) { const d = await measureBlobAudioDuration(blob); if (d > measured) measured = d; }
+                  if (blob) { const d = await measureBlobAudioDuration(blob); if (d > measured) measured = d; }
                   arr[fIdx] = { displayName: realName, filePath: wrote ? `${safeFolder}\\${realName}` : (basePath ? `${basePath}${sep}${df.nome}${sep}${realName}` : `${df.nome}${sep}${realName}`), srcTag: getReaperSourceTagByFilename(realName), slotId: classifyTrackSlotForReaper(realName, df.nome) };
                 });
                 if (measured > 15) fullDurSec = measured;

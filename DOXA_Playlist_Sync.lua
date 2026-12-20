@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.7)
+-- DOXA_Playlist_Sync.lua (v3.8)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -55,6 +55,49 @@ local function is_lyrics_track(low)
   return (low == "lyrics") or (low:find("lyric") ~= nil) or (low:find("letra") ~= nil)
 end
 
+local function fix_truncated_audio_items()
+  local _, projfn = reaper.EnumProjects(-1, "")
+  -- Nao altera projetos de Medley (onde os cortes sao intencionais)
+  if projfn and projfn:lower():find("medley") then return end
+
+  local num_tracks = reaper.CountTracks(0)
+  local changed = false
+  for i = 0, num_tracks - 1 do
+    local tr = reaper.GetTrack(0, i)
+    local _, tname = reaper.GetTrackName(tr)
+    local low = normalize_str(tname)
+    if not is_holyrics_midi_track(low) and not is_lyrics_track(low) then
+      local cnt = reaper.CountTrackMediaItems(tr)
+      if cnt == 1 then
+        local item = reaper.GetTrackMediaItem(tr, 0)
+        local is_loop = reaper.GetMediaItemInfo_Value(item, "B_LOOPSRC")
+        if is_loop == 0 then
+          local take = reaper.GetActiveTake(item)
+          if take and not reaper.TakeIsMIDI(take) then
+            local soffs = reaper.GetMediaItemTakeInfo_Value(take, "D_STARTOFFS") or 0
+            local playrate = reaper.GetMediaItemTakeInfo_Value(take, "D_PLAYRATE") or 1
+            if soffs < 0.01 and playrate > 0 then
+              local src = reaper.GetMediaItemTake_Source(take)
+              if src then
+                local src_len, is_qn = reaper.GetMediaSourceLength(src)
+                if not is_qn and src_len and src_len > 1 then
+                  local full_len = src_len / playrate
+                  local cur_len = reaper.GetMediaItemInfo_Value(item, "D_LENGTH") or 0
+                  if cur_len < (full_len - 0.15) then
+                    reaper.SetMediaItemInfo_Value(item, "D_LENGTH", full_len)
+                    changed = true
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if changed then reaper.UpdateArrange() end
+end
+
 local function apply_doxa_standard()
   local num_tracks = reaper.CountTracks(0)
   if num_tracks == 0 then return end
@@ -88,6 +131,7 @@ local function apply_doxa_standard()
       end
     end
   end
+  fix_truncated_audio_items()
 end
 
 local function get_project_tabs()

@@ -260,7 +260,7 @@ function ensurePaineisDomAndNav() {
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/telao_local.html','telao_local.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ telao_local.html</button>
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/doxa_reaper_remote.html','doxa_reaper_remote.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ doxa_reaper_remote.html</button>
           <button type="button" onclick="downloadLocalReaperAsset('./Para_REAPER_www_root/obs.html','obs.html')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ obs.html</button>
-          <button type="button" onclick="downloadLocalReaperAsset('./DOXA_Playlist_Sync.lua','DOXA_Playlist_Sync.lua')" class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-xs font-extrabold text-amber-300">⬇ DOXA_Playlist_Sync.lua (v3.7)</button>
+          <button type="button" onclick="downloadLocalReaperAsset('./DOXA_Playlist_Sync.lua','DOXA_Playlist_Sync.lua')" class="px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-xs font-extrabold text-amber-300">⬇ DOXA_Playlist_Sync.lua (v3.8)</button>
           <button type="button" onclick="downloadLocalReaperAsset('./data/pt_nbv.json','pt_nbv.json')" class="px-3 py-2 rounded-xl bg-black border border-slate-700 hover:border-amber-400 text-xs font-bold text-white">⬇ pt_nbv.json (Bíblia NBV)</button>
         </div>
       </div>
