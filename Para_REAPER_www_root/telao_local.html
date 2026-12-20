@@ -915,8 +915,22 @@
     resetCursorTimer();
 
     function toggleFullscreen() {
-      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
-      else document.exitFullscreen?.().catch(() => {});
+      try {
+        var el = document.documentElement;
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+          if (req) {
+            var p = req.call(el);
+            if (p && p.catch) p.catch(function() {});
+          }
+        } else {
+          var ex = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+          if (ex) {
+            var p2 = ex.call(document);
+            if (p2 && p2.catch) p2.catch(function() {});
+          }
+        }
+      } catch (e) {}
     }
     window.addEventListener("dblclick", toggleFullscreen);
     window.addEventListener("keydown", (e) => { if (e.key === "f" || e.key === "F") toggleFullscreen(); });
@@ -993,7 +1007,7 @@
         const len = (state.text || "").length;
         baseVw = len > 240 ? 2.6 : (len > 150 ? 3.2 : (len > 90 ? 3.9 : 4.6));
       }
-      lyricEl.style.fontSize = `clamp(22px, ${(baseVw * scale).toFixed(2)}vw, 136px)`;
+      var _vw = (baseVw * scale).toFixed(2) + "vw"; lyricEl.style.fontSize = _vw; try { if (window.CSS && CSS.supports && CSS.supports("font-size", "clamp(22px, 5vw, 136px)")) lyricEl.style.fontSize = "clamp(22px, " + _vw + ", 136px)"; } catch (e) {}
       lyricEl.style.color = state.textColor || "";
       lyricEl.style.lineHeight = state.lineHeight ? String(state.lineHeight) : "";
       const mX = Math.max(3, Math.min(20, Number(state.marginX) || 6));
@@ -1131,56 +1145,105 @@
     } catch (e) {}
   </script>
 
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script>
-    // DOXA CÉLULA CAST — Receptor WebRTC P2P para Smart TV / Android (?sala=DOXA-XXXX)
+    // DOXA CÉLULA CAST v2 — Receptor Universal Smart TV & Celular (HTTPS SSE + Polling, sem WebRTC!)
     (function() {
-      const params = new URLSearchParams(window.location.search);
-      const salaRaw = (params.get("sala") || params.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+      function getQueryParam(name) {
+        var q = window.location.search || "";
+        var m = q.match(new RegExp("[?&]" + name + "=([^&]+)"));
+        return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "";
+      }
+      var salaRaw = (getQueryParam("s") || getQueryParam("sala") || getQueryParam("room") || "")
+        .trim().toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^DOXA/, "");
       if (!salaRaw) return;
 
-      const pill = document.createElement("div");
+      var topic = "doxa_celula_cast_v2_" + salaRaw.toLowerCase();
+
+      // Mostra a Logo DOXA imediatamente para a tela nunca ficar vazia/preta
+      try {
+        if (typeof applyState === "function") {
+          applyState({ mode: "logo", themeId: "ouro_liquido", logoText: "DOXA • SALA " + salaRaw });
+        }
+      } catch (e) {}
+
+      var pill = document.createElement("div");
       pill.id = "doxa-cast-status";
-      pill.style.cssText = "position:fixed;top:14px;right:16px;z-index:45;background:rgba(5,5,8,0.82);border:1px solid rgba(232,200,114,0.55);color:#e8c872;font-size:12px;font-weight:800;padding:6px 14px;border-radius:999px;font-family:Inter,sans-serif;transition:opacity .5s;";
-      pill.textContent = "📡 Conectando à sala " + salaRaw + "...";
+      pill.style.cssText = "position:fixed;top:14px;right:16px;z-index:45;background:rgba(5,5,8,0.85);border:1px solid rgba(232,200,114,0.65);color:#e8c872;font-size:13px;font-weight:800;padding:7px 14px;border-radius:999px;font-family:sans-serif;transition:opacity .5s;";
+      pill.textContent = "📡 Conectando Sala " + salaRaw + "...";
       document.body.appendChild(pill);
 
-      function connectToHost() {
-        if (typeof Peer === "undefined") {
-          pill.textContent = "⚠️ Sem conexão para PeerJS (use internet roteada do celular)";
-          return;
-        }
-        const peer = new Peer();
-        peer.on("open", () => {
-          const conn = peer.connect("doxa-cast-" + salaRaw.toLowerCase(), { reliable: true });
-          conn.on("open", () => {
-            pill.textContent = "✓ Conectado: " + salaRaw;
-            setTimeout(() => { pill.style.opacity = "0"; }, 3500);
-            conn.send({ type: "REQUEST_STATE" });
-          });
-          conn.on("data", (msg) => {
-            if (!msg) return;
-            if (msg.type === "STATE" && typeof applyState === "function") applyState(msg.payload);
-            else if (msg.type === "AUDIO" && typeof renderer !== "undefined") renderer.setAudio(msg.payload);
-          });
-          conn.on("close", () => {
-            pill.style.opacity = "1";
-            pill.textContent = "↻ Reconectando à sala " + salaRaw + "...";
-            setTimeout(connectToHost, 2500);
-          });
-          conn.on("error", () => {
-            pill.style.opacity = "1";
-            pill.textContent = "⏳ Aguardando celular na sala " + salaRaw + "...";
-            setTimeout(connectToHost, 3000);
-          });
-        });
-        peer.on("error", () => {
-          pill.style.opacity = "1";
-          pill.textContent = "⏳ Aguardando celular abrir a sala " + salaRaw + "...";
-          setTimeout(connectToHost, 3500);
-        });
+      var lastMsgId = "";
+      var lastTs = 0;
+
+      function handleIncomingText(rawStr, msgId) {
+        if (!rawStr) return;
+        if (msgId && msgId === lastMsgId) return;
+        try {
+          var parsed = JSON.parse(rawStr);
+          if (parsed && parsed.ts && parsed.ts < lastTs) return;
+          if (parsed && parsed.ts) lastTs = parsed.ts;
+          if (msgId) lastMsgId = msgId;
+          if (parsed && parsed.type === "STATE" && parsed.payload && typeof applyState === "function") {
+            applyState(parsed.payload);
+            pill.textContent = "✓ Sala " + salaRaw + " Conectada";
+            setTimeout(function() { pill.style.opacity = "0"; }, 2800);
+          }
+        } catch (e) {}
       }
-      connectToHost();
+
+      // Polling HTTP compatível com QUALQUER Smart TV (até navegadores antigos sem EventSource)
+      function pollOnce() {
+        try {
+          var xhr = new XMLHttpRequest();
+          xhr.open("GET", "https://ntfy.sh/" + topic + "/json?poll=1&since=2h&_=" + Date.now(), true);
+          xhr.timeout = 8000;
+          xhr.onreadystatechange = function() {
+            if (xhr.readyState === 4 && xhr.status === 200 && xhr.responseText) {
+              var lines = xhr.responseText.trim().split("\n");
+              for (var i = lines.length - 1; i >= 0; i--) {
+                try {
+                  var row = JSON.parse(lines[i]);
+                  if (row && row.event === "message" && row.message) {
+                    handleIncomingText(row.message, row.id);
+                    break;
+                  }
+                } catch (e2) {}
+              }
+            }
+          };
+          xhr.send();
+        } catch (e) {}
+      }
+
+      // 1. Puxa o último estado imediatamente
+      pollOnce();
+
+      // 2. Abre canal em tempo real (SSE <200ms) se o navegador da TV suportar
+      var sseWorking = false;
+      if (typeof window.EventSource !== "undefined") {
+        try {
+          var es = new EventSource("https://ntfy.sh/" + topic + "/sse?since=2h");
+          es.onopen = function() {
+            sseWorking = true;
+            pill.textContent = "✓ Sala " + salaRaw + " Online";
+            setTimeout(function() { pill.style.opacity = "0"; }, 3000);
+          };
+          es.onmessage = function(ev) {
+            try {
+              var row = JSON.parse(ev.data);
+              if (row && row.message) handleIncomingText(row.message, row.id);
+            } catch (e3) {}
+          };
+          es.onerror = function() {
+            sseWorking = false;
+          };
+        } catch (e4) {}
+      }
+
+      // 3. Backup automático por polling se SSE não estiver disponível ou cair
+      setInterval(function() {
+        if (!sseWorking) pollOnce();
+      }, 1400);
     })();
   </script>
 </body>

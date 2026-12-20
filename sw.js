@@ -1,11 +1,10 @@
-const CACHE_NAME = "doxa-pwa-v6.8.1";
+const CACHE_NAME = "doxa-pwa-v6.8.2";
 const ASSETS = [
   "./",
   "./index.html",
   "./telao.html",
   "./tv.html",
   "./obs.html",
-  "./Logo.png",
   "./manifest.json",
   "./css/theme.css",
   "./js/core.js",
@@ -18,13 +17,16 @@ const ASSETS = [
   "./js/auditoria.js",
   "./js/paineis.js",
   "./js/biblia.js",
-  "./js/fundos.js",
-  "./js/leiame.js"
+  "./js/fundos.js"
 ];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+  e.waitUntil(
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(ASSETS.map((u) => cache.add(u)))
+    )
+  );
 });
 
 self.addEventListener("message", (e) => {
@@ -43,8 +45,10 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // Nunca intercepta requisições externas (Google Apps Script, ntfy.sh, CDNs)
+  if (new URL(e.request.url).origin !== self.location.origin) return;
+
   if (e.request.url.includes("data/pt_nbv.json")) {
-    // Cache-first para a Bíblia NBV (4.5MB) para carregar instantaneamente
     e.respondWith(
       caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
         const clone = res.clone();

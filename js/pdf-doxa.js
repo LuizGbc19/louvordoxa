@@ -855,3 +855,464 @@ renderSongs = function() {
     }
   });
 };
+
+
+// ============================================================================
+// DOXA v6.8.2 — PDF DE LETRAS PARA A IGREJA (SEM ACORDES, SEM TOM/BPM/VERSÍCULO)
+// Capa com Logo Grande + "Repertório do dia [data]"
+// Em cada música: Cabeçalho limpo + Link Clicável do YouTube + Letra pura do .TXT
+// ============================================================================
+function addPdfUriAnnotation(pdfDoc, page, x, y, width, height, url) {
+  if (!url || !/^https?:\/\//i.test(String(url).trim())) return;
+  try {
+    const cleanUrl = String(url).trim();
+    const linkAnnot = pdfDoc.context.obj({
+      Type: "Annot",
+      Subtype: "Link",
+      Rect: [x, y, x + width, y + height],
+      Border: [0, 0, 0],
+      A: {
+        Type: "Action",
+        S: "URI",
+        URI: PDFLib.PDFString.of(cleanUrl)
+      }
+    });
+    const linkRef = pdfDoc.context.register(linkAnnot);
+    const existing = page.node.lookup(PDFLib.PDFName.of("Annots"));
+    if (existing && typeof existing.push === "function") {
+      existing.push(linkRef);
+    } else {
+      page.node.set(PDFLib.PDFName.of("Annots"), pdfDoc.context.obj([linkRef]));
+    }
+  } catch (e) {}
+}
+
+function extractPureLyricsLinesFromTxt(rawChordText) {
+  const cleaned = decodeHtmlEntitiesClean(rawChordText || "")
+    .replace(/\{\{C:|\}\}/g, "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+  const rawLines = cleaned.split("\n");
+  const out = [];
+  let prevWasBlank = true;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const plain = rawLines[i].replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+    if (!plain) {
+      if (!prevWasBlank && out.length > 0) {
+        out.push({ type: "blank", text: "" });
+        prevWasBlank = true;
+      }
+      continue;
+    }
+    if (isSectionHeaderLinePdf(plain)) {
+      const secTitle = sanitizePdfWinAnsi(plain.replace(/[\[\]]/g, "").trim()).toUpperCase();
+      // Ignora seções puramente instrumentais (Intro, Solo, Instrumental) para a igreja
+      if (/^(INTRO|INTRODUCAO|SOLO|INSTRUMENTAL|PASSAGEM|INTERLUDIO|FINAL\s*INSTRUMENTAL)\b/i.test(secTitle)) {
+        continue;
+      }
+      if (!prevWasBlank && out.length > 0) out.push({ type: "blank", text: "" });
+      out.push({ type: "section", text: secTitle });
+      prevWasBlank = false;
+      continue;
+    }
+    if (isChordLine(rawLines[i])) continue;
+    // Remove cifras inline residuais entre parênteses isolados ou colchetes
+    const lyricClean = sanitizePdfWinAnsi(plain.replace(/\s{2,}/g, " ").trim());
+    if (!lyricClean) continue;
+    out.push({ type: "lyric", text: lyricClean });
+    prevWasBlank = false;
+  }
+
+  // Remove linha em branco final ou seção órfã sem letra abaixo
+  while (out.length > 0 && (out[out.length - 1].type === "blank" || out[out.length - 1].type === "section")) {
+    out.pop();
+  }
+  return out;
+}
+
+async function addChurchLyricsSongPagesToPdfDoc(pdfDoc, info, rawChordText, extraMeta = {}) {
+  const fontHelv = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+  const fontHelvBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+  const fontHelvObl = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaOblique);
+
+  let logoImg = null;
+  try { logoImg = await pdfDoc.embedPng(base64ToUint8Array(DOXA_LOGO_TRIMMED_B64)); } catch (e) {}
+
+  const W = 595.28, H = 841.89; // A4
+  const M = 36;
+  const colBlack = PDFLib.rgb(0.05, 0.05, 0.07);
+  const colGold = PDFLib.rgb(0.79, 0.64, 0.29);
+  const colGoldBright = PDFLib.rgb(0.93, 0.80, 0.46);
+  const colGoldDark = PDFLib.rgb(0.54, 0.40, 0.10);
+  const colYtRed = PDFLib.rgb(0.84, 0.12, 0.14);
+  const colInk = PDFLib.rgb(0.11, 0.11, 0.14);
+  const colMuted = PDFLib.rgb(0.45, 0.45, 0.50);
+  const colWhite = PDFLib.rgb(1, 1, 1);
+
+  const parsedLines = extractPureLyricsLinesFromTxt(rawChordText);
+  const ytUrl = (info.audio && /^https?:\/\//i.test(String(info.audio).trim())) ? String(info.audio).trim() : "";
+
+  // Quebra linhas longas para caber com folga na largura útil
+  const useTwoCols = parsedLines.length > 36;
+  const colGap = 22;
+  const colW = useTwoCols ? ((W - M * 2 - colGap) / 2) : (W - M * 2);
+  const fontSize = useTwoCols ? 10.6 : 12.6;
+  const lineH = useTwoCols ? 15.8 : 19.2;
+  const maxChars = useTwoCols ? 42 : 76;
+
+  const finalLines = [];
+  parsedLines.forEach(item => {
+    if (item.type === "blank" || item.type === "section") {
+      finalLines.push(item);
+    } else {
+      const wrapped = wrapPdfTextLines(item.text, maxChars);
+      wrapped.forEach(w => finalLines.push({ type: "lyric", text: w }));
+    }
+  });
+
+  const songTitle = sanitizePdfWinAnsi(info.musica || "Musica");
+  const songAuthor = sanitizePdfWinAnsi(info.autor || "");
+  const dateLabel = sanitizePdfWinAnsi(extraMeta.dia || "");
+  const songNumber = extraMeta.songIndex ? `${extraMeta.songIndex}. ` : "";
+
+  function createChurchSongPage(isFirstPage, pageNumInSong) {
+    const page = pdfDoc.addPage([W, H]);
+
+    // Cabeçalho limpo e sofisticado (Preto & Dourado, SEM tom, SEM BPM, SEM versículo)
+    const hdrH = isFirstPage ? (ytUrl ? 92 : 70) : 44;
+    const hdrY = H - M - hdrH;
+    page.drawRectangle({ x: M, y: hdrY, width: W - M * 2, height: hdrH, color: colBlack });
+    page.drawRectangle({ x: M, y: hdrY - 3, width: W - M * 2, height: 3, color: colGold });
+
+    // Logo discreta no canto superior direito
+    let logoBoxW = 0;
+    if (logoImg) {
+      const maxLW = isFirstPage ? 86 : 58;
+      const maxLH = isFirstPage ? 38 : 22;
+      const sc = Math.min(maxLW / logoImg.width, maxLH / logoImg.height);
+      const lw = logoImg.width * sc, lh = logoImg.height * sc;
+      logoBoxW = lw + 16;
+      page.drawImage(logoImg, {
+        x: W - M - 14 - lw,
+        y: hdrY + hdrH - lh - (isFirstPage ? 16 : 11),
+        width: lw,
+        height: lh
+      });
+    }
+
+    const availTitleW = (W - M * 2) - 28 - logoBoxW;
+    if (isFirstPage) {
+      const fullTitle = songNumber + songTitle;
+      let tSize = 18;
+      while (tSize > 11.5 && fontHelvBold.widthOfTextAtSize(fullTitle, tSize) > availTitleW) tSize -= 0.6;
+      page.drawText(fullTitle, {
+        x: M + 16,
+        y: hdrY + hdrH - 28,
+        size: tSize,
+        font: fontHelvBold,
+        color: colWhite
+      });
+
+      if (songAuthor) {
+        page.drawText(songAuthor, {
+          x: M + 16,
+          y: hdrY + hdrH - 46,
+          size: 10.5,
+          font: fontHelvObl,
+          color: colGoldBright
+        });
+      }
+
+      // BOTÃO CLICÁVEL DO YOUTUBE NO LUGAR DE TOM / TEMPO / VERSÍCULO
+      if (ytUrl) {
+        const pillX = M + 16;
+        const pillY = hdrY + 11;
+        const ytLabel = "OUVIR NO YOUTUBE  ->  " + (ytUrl.length > 52 ? ytUrl.slice(0, 52) + "..." : ytUrl);
+        const pillW = Math.min(W - M * 2 - 32, Math.max(210, fontHelvBold.widthOfTextAtSize(ytLabel, 8.6) + 26));
+        const pillH = 21;
+
+        page.drawRectangle({
+          x: pillX,
+          y: pillY,
+          width: pillW,
+          height: pillH,
+          color: colYtRed,
+          borderColor: colGoldBright,
+          borderWidth: 0.7
+        });
+        page.drawText(sanitizePdfWinAnsi(ytLabel), {
+          x: pillX + 10,
+          y: pillY + 6.5,
+          size: 8.5,
+          font: fontHelvBold,
+          color: colWhite
+        });
+        addPdfUriAnnotation(pdfDoc, page, pillX, pillY, pillW, pillH, ytUrl);
+      }
+    } else {
+      page.drawText(sanitizePdfWinAnsi(`${songNumber}${songTitle}  (cont. p.${pageNumInSong})`), {
+        x: M + 16,
+        y: hdrY + 16,
+        size: 12,
+        font: fontHelvBold,
+        color: colWhite
+      });
+    }
+
+    // Rodapé limpo
+    page.drawLine({ start: { x: M, y: 34 }, end: { x: W - M, y: 34 }, thickness: 0.6, color: PDFLib.rgb(0.86, 0.84, 0.78) });
+    page.drawText(sanitizePdfWinAnsi(`DOXA  •  Repertorio do dia ${dateLabel}`), {
+      x: M,
+      y: 20,
+      size: 8.5,
+      font: fontHelv,
+      color: colMuted
+    });
+    page.drawText(sanitizePdfWinAnsi(`${songTitle}`), {
+      x: W - M - fontHelv.widthOfTextAtSize(songTitle, 8.5),
+      y: 20,
+      size: 8.5,
+      font: fontHelv,
+      color: colMuted
+    });
+
+    return { page, topY: hdrY - 24, bottomY: 48 };
+  }
+
+  let pageNumInSong = 1;
+  let { page, topY, bottomY } = createChurchSongPage(true, pageNumInSong);
+  let colIdx = 0;
+  let curY = topY;
+
+  function drawColDivider() {
+    if (!useTwoCols || colIdx !== 1) return;
+    const divX = M + colW + colGap / 2;
+    page.drawLine({
+      start: { x: divX, y: topY + 6 },
+      end: { x: divX, y: bottomY + 4 },
+      thickness: 0.6,
+      color: PDFLib.rgb(0.88, 0.86, 0.80)
+    });
+  }
+
+  function nextColOrPage() {
+    if (useTwoCols && colIdx === 0) {
+      colIdx = 1;
+      curY = topY;
+      drawColDivider();
+    } else {
+      pageNumInSong++;
+      const np = createChurchSongPage(false, pageNumInSong);
+      page = np.page; topY = np.topY; bottomY = np.bottomY;
+      colIdx = 0; curY = topY;
+    }
+  }
+
+  if (finalLines.length === 0) {
+    page.drawText("Letra nao disponivel no arquivo .TXT desta musica.", {
+      x: M + 8,
+      y: curY - 12,
+      size: 11,
+      font: fontHelvObl,
+      color: colMuted
+    });
+    return;
+  }
+
+  for (let i = 0; i < finalLines.length; i++) {
+    const item = finalLines[i];
+    const stepH = item.type === "blank" ? (lineH * 0.65) : (item.type === "section" ? (lineH * 1.15) : lineH);
+    if (curY - stepH < bottomY) nextColOrPage();
+
+    const xBase = M + (colIdx * (colW + colGap));
+    if (item.type === "blank") {
+      curY -= stepH;
+    } else if (item.type === "section") {
+      page.drawText(item.text, {
+        x: xBase,
+        y: curY - 2,
+        size: fontSize - 1.4,
+        font: fontHelvBold,
+        color: colGoldDark
+      });
+      curY -= stepH;
+    } else {
+      page.drawText(item.text, {
+        x: xBase,
+        y: curY,
+        size: fontSize,
+        font: fontHelv,
+        color: colInk
+      });
+      curY -= stepH;
+    }
+  }
+}
+
+async function gerarPdfLetrasIgreja(repId) {
+  const rep = repertorios.find(r => r.id === Number(repId));
+  if (!rep) return;
+
+  const modal = document.getElementById("pdf-modal");
+  const titleEl = document.getElementById("pdf-modal-title");
+  const statusEl = document.getElementById("pdf-merge-status");
+  const btn = document.getElementById("btn-download-merged-pdf");
+  if (titleEl) titleEl.textContent = "PDF de Letras para a Igreja";
+  btn.classList.add("hidden");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  statusEl.innerHTML = `<div class="p-4 bg-slate-800 rounded-xl"><i class="fa-solid fa-spinner fa-spin mr-2 text-amber-400"></i>Montando PDF de letras puras (sem acordes) + links do YouTube...</div>`;
+
+  try {
+    const repItems = rep.itens || [];
+    const resolvedList = repItems.map(it => ({ it, info: getResolvedSongDetails(it) }));
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    const fontObl = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaOblique);
+
+    let logoImg = null;
+    try { logoImg = await pdfDoc.embedPng(base64ToUint8Array(DOXA_LOGO_TRIMMED_B64)); } catch (e) {}
+
+    const W = 595.28, H = 841.89;
+    const colBg = PDFLib.rgb(0.04, 0.04, 0.06);
+    const colGold = PDFLib.rgb(0.82, 0.67, 0.30);
+    const colGoldSoft = PDFLib.rgb(0.94, 0.82, 0.48);
+    const colWhite = PDFLib.rgb(1, 1, 1);
+    const colLight = PDFLib.rgb(0.84, 0.84, 0.88);
+
+    const dObj = parseRepDate(rep.dia);
+    const dateLabel = dObj ? formatDatePtBr(dObj) : (rep.dia || "");
+
+    // 1. CAPA EXCLUSIVA DA IGREJA: LOGO GRANDE DO DOXA + "Repertório do dia [data]"
+    const cover = pdfDoc.addPage([W, H]);
+    cover.drawRectangle({ x: 0, y: 0, width: W, height: H, color: colBg });
+    // Moldura dourada elegante
+    cover.drawRectangle({ x: 24, y: 24, width: W - 48, height: H - 48, borderColor: colGold, borderWidth: 1.5 });
+    cover.drawRectangle({ x: 30, y: 30, width: W - 60, height: H - 60, borderColor: PDFLib.rgb(0.35, 0.28, 0.12), borderWidth: 0.6 });
+
+    let cursorY = H - 90;
+    if (logoImg) {
+      const maxW = 360, maxH = 220;
+      const sc = Math.min(maxW / logoImg.width, maxH / logoImg.height);
+      const lw = logoImg.width * sc, lh = logoImg.height * sc;
+      const lx = (W - lw) / 2;
+      const ly = H - 110 - lh;
+      cover.drawImage(logoImg, { x: lx, y: ly, width: lw, height: lh });
+      cursorY = ly - 38;
+    } else {
+      const fallbackTxt = "DOXA";
+      cover.drawText(fallbackTxt, {
+        x: (W - fontBold.widthOfTextAtSize(fallbackTxt, 56)) / 2,
+        y: H - 220,
+        size: 56,
+        font: fontBold,
+        color: colGoldSoft
+      });
+      cursorY = H - 270;
+    }
+
+    // Linha divisória dourada
+    cover.drawRectangle({ x: (W - 200) / 2, y: cursorY + 14, width: 200, height: 2.5, color: colGold });
+
+    // Texto principal pedido: "Repertório do dia [data]"
+    const titleCover = sanitizePdfWinAnsi(`Repertorio do dia ${dateLabel}`);
+    const titleSize = 24;
+    cover.drawText(titleCover, {
+      x: (W - fontBold.widthOfTextAtSize(titleCover, titleSize)) / 2,
+      y: cursorY - 22,
+      size: titleSize,
+      font: fontBold,
+      color: colWhite
+    });
+
+    cursorY -= 50;
+    const subParts = [rep.culto, rep.tema].filter(Boolean).join("  •  ");
+    if (subParts) {
+      const subClean = sanitizePdfWinAnsi(subParts);
+      const subSize = 12.5;
+      cover.drawText(subClean, {
+        x: (W - fontObl.widthOfTextAtSize(subClean, subSize)) / 2,
+        y: cursorY,
+        size: subSize,
+        font: fontObl,
+        color: colGoldSoft
+      });
+      cursorY -= 36;
+    } else {
+      cursorY -= 20;
+    }
+
+    // Lista das músicas do culto na capa (limpa, sem tom/BPM)
+    if (resolvedList.length > 0) {
+      const idxTitle = "MUSICAS DO CULTO";
+      cover.drawText(idxTitle, {
+        x: (W - fontBold.widthOfTextAtSize(idxTitle, 10.5)) / 2,
+        y: cursorY,
+        size: 10.5,
+        font: fontBold,
+        color: colGold
+      });
+      cursorY -= 24;
+
+      resolvedList.forEach(({ info }, idx) => {
+        if (cursorY < 74) return;
+        const lineTxt = sanitizePdfWinAnsi(`${idx + 1}. ${info.musica}${info.autor ? "  —  " + info.autor : ""}`);
+        const shown = lineTxt.length > 64 ? lineTxt.slice(0, 64) + "..." : lineTxt;
+        cover.drawText(shown, {
+          x: (W - fontReg.widthOfTextAtSize(shown, 11.5)) / 2,
+          y: cursorY,
+          size: 11.5,
+          font: fontReg,
+          color: colLight
+        });
+        cursorY -= 22;
+      });
+    }
+
+    const footerCover = "DOXA  •  LOUVOR E ADORACAO";
+    cover.drawText(footerCover, {
+      x: (W - fontBold.widthOfTextAtSize(footerCover, 9.5)) / 2,
+      y: 48,
+      size: 9.5,
+      font: fontBold,
+      color: colGold
+    });
+
+    // 2. ADICIONA UMA PÁGINA (OU MAIS) COM LETRA PURA + LINK CLICÁVEL DO YOUTUBE POR MÚSICA
+    let okCount = 0;
+    let missingTxt = [];
+    for (let i = 0; i < resolvedList.length; i++) {
+      const { info } = resolvedList[i];
+      statusEl.innerHTML = `<div class="p-4 bg-slate-800 rounded-xl"><i class="fa-solid fa-spinner fa-spin mr-2 text-amber-400"></i>Extraindo letra (${i + 1}/${resolvedList.length}): <strong>${info.musica}</strong>...</div>`;
+      const rawTxt = await extractAndCacheSongChordText(info);
+      if (rawTxt && rawTxt.trim()) okCount++;
+      else missingTxt.push(info.musica);
+
+      await addChurchLyricsSongPagesToPdfDoc(pdfDoc, info, rawTxt || "", {
+        dia: dateLabel,
+        songIndex: i + 1
+      });
+    }
+
+    const pdfBytes = await pdfDoc.save();
+    const blob = new Blob([pdfBytes], { type: "application/pdf" });
+    const url = URL.createObjectURL(blob);
+    const safeDate = String(dateLabel || "Culto").replace(/[\/:*?"<>|]/g, "-");
+    btn.href = url;
+    btn.download = `DOXA_Letras_Igreja_${safeDate}.pdf`;
+    btn.classList.remove("hidden");
+    btn.classList.add("inline-flex");
+
+    statusEl.innerHTML = `
+      <div class="p-4 bg-emerald-950/50 border border-emerald-500/40 rounded-xl space-y-1.5">
+        <p class="font-bold text-emerald-300"><i class="fa-solid fa-circle-check mr-1.5"></i>PDF da Igreja gerado com sucesso!</p>
+        <p class="text-slate-300">${okCount} de ${resolvedList.length} músicas com letra extraída do .TXT (sem acordes) + links clicáveis do YouTube.</p>
+        ${missingTxt.length ? `<p class="text-amber-300 text-[11px]">Sem .TXT no Drive (aparece só cabeçalho + YouTube): ${missingTxt.join(", ")}</p>` : ""}
+      </div>`;
+  } catch (err) {
+    statusEl.innerHTML = `<div class="p-4 bg-rose-950/60 border border-rose-500/40 rounded-xl text-rose-300 font-bold">Erro ao gerar PDF da Igreja: ${err.message || err}</div>`;
+  }
+}
+window.gerarPdfLetrasIgreja = gerarPdfLetrasIgreja;

@@ -215,11 +215,18 @@
         if (data && data.status === "ok" && Array.isArray(data.pastas)) {
           vsFolders = data.pastas; await dbPut("catalog", "vsFolders", vsFolders);
           document.getElementById("vs-folders-count").textContent = vsFolders.length;
-          document.getElementById("badge-total-vs").textContent = vsFolders.length;
-          document.getElementById("drawer-badge-vs").textContent = vsFolders.length;
+          const _bVs = document.getElementById("badge-total-vs"); if (_bVs) _bVs.textContent = vsFolders.length;
+          const _dVs = document.getElementById("drawer-badge-vs"); if (_dVs) _dVs.textContent = vsFolders.length;
           renderVsFoldersList();
         }
-      } catch (e) {} finally { if (icon) icon.classList.remove("fa-spin"); }
+      } catch (e) {
+        console.error("Erro ao sincronizar planilha DOXA:", e);
+        if (songs.length === 0) {
+          const b = document.getElementById("status-badge"), lp = document.getElementById("landing-status-pill");
+          if (b) b.textContent = "Falha ao sincronizar (verifique internet)";
+          if (lp) lp.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1 text-amber-400"></i>Toque para entrar (sem sync)`;
+        }
+      } finally { if (icon) icon.classList.remove("fa-spin"); }
     }
 
     function renderVsFoldersList() {
@@ -237,7 +244,7 @@
       renderVsFoldersList();
       document.getElementById("vs-mixer-empty").classList.add("hidden");
       document.getElementById("vs-mixer-container").classList.remove("hidden");
-      document.getElementById("ios-player-wrap").classList.add("hidden");
+      document.getElementById("ios-player-wrap")?.classList.add("hidden");
       document.getElementById("vs-active-song-title").textContent = folderName;
 
       const driveBtn = document.getElementById("btn-open-drive-folder");
@@ -247,7 +254,7 @@
       }
 
       setVsEngineMode(vsEngineMode);
-      document.getElementById("vs-tracks-list").innerHTML = `<div class="text-center py-8 text-xs text-slate-400">A ler faixas de <strong>${folderName}</strong>...</div>`;
+      if (document.getElementById("vs-tracks-list")) document.getElementById("vs-tracks-list").innerHTML = `<div class="text-center py-8 text-xs text-slate-400">A ler faixas de <strong>${folderName}</strong>...</div>`;
       try {
         let faixasData = await dbGet("catalog", "vsFolder_" + folderRef);
         if (navigator.onLine && scriptUrl) {
@@ -270,7 +277,7 @@
     function renderVsTracksChannels() {
       const anySolo = Object.values(vsTracksState).some(p => p.solo);
       const isIosMode = vsEngineMode === "IOS_MIX";
-      document.getElementById("vs-tracks-list").innerHTML = activeVsTracks.map(t => {
+      if (document.getElementById("vs-tracks-list")) document.getElementById("vs-tracks-list").innerHTML = activeVsTracks.map(t => {
         const st = vsTracksState[t.audioRef] || { volume: 1, pan: "C", muted: false, solo: false, loaded: false, loading: false, error: "", savedOffline: false };
         const effMuted = st.muted || (anySolo && !st.solo);
         const safeName = String(t.nomeFaixa).replace(/'/g, "\\'");
@@ -451,8 +458,8 @@
         if (iosCurrentBlobUrl) URL.revokeObjectURL(iosCurrentBlobUrl);
         iosCurrentBlobUrl = URL.createObjectURL(new Blob([base64ToUint8Array(raw.base64)], { type: raw.mimeType || "audio/mpeg" }));
         const player = document.getElementById("ios-native-audio");
-        document.getElementById("ios-player-wrap").classList.remove("hidden");
-        document.getElementById("ios-player-label").textContent = `🎧 Isolada: ${trackName}`;
+        document.getElementById("ios-player-wrap")?.classList.remove("hidden");
+        if (document.getElementById("ios-player-label")) document.getElementById("ios-player-label").textContent = `🎧 Isolada: ${trackName}`;
         player.src = iosCurrentBlobUrl;
         player.play().catch(() => {});
         renderVsTracksChannels();
@@ -571,8 +578,8 @@
         if (iosCurrentBlobUrl) URL.revokeObjectURL(iosCurrentBlobUrl);
         iosCurrentBlobUrl = URL.createObjectURL(wavBlob);
         const player = document.getElementById("ios-native-audio");
-        document.getElementById("ios-player-wrap").classList.remove("hidden");
-        document.getElementById("ios-player-label").textContent = `✅ Mix Pronto (${selectedTracks.length} faixas)`;
+        document.getElementById("ios-player-wrap")?.classList.remove("hidden");
+        if (document.getElementById("ios-player-label")) document.getElementById("ios-player-label").textContent = `✅ Mix Pronto (${selectedTracks.length} faixas)`;
         player.src = iosCurrentBlobUrl;
         player.play().catch(() => {});
       } catch (err) {
@@ -1575,7 +1582,8 @@
         <button onclick="scrollToPalcoInline()" class="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"><i class="fa-solid fa-guitar mr-1"></i>Ver Cifras Abaixo</button>
         <button onclick="salvarCultoOffline(${rep.id})" class="px-3 py-1.5 rounded-xl bg-teal-600 text-white text-xs font-bold">Baixar Offline</button>
         <button onclick="openReaperModal(${rep.id})" class="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold"><i class="fa-solid fa-sliders mr-1"></i>Reaper (.RPP)</button>
-        <button onclick="mesclarEBaixarPdfRepertorio(${rep.id})" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">PDF Mesclado</button>
+        <button onclick="mesclarEBaixarPdfRepertorio(${rep.id})" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-bold">PDF Equipe</button>
+        <button onclick="gerarPdfLetrasIgreja(${rep.id})" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black"><i class="fa-solid fa-book-open mr-1"></i>PDF Igreja (Letras)</button>
         <button onclick="openWhatsAppModal(${rep.id}, 'equipe')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">WA Equipe</button>
         <button onclick="openWhatsAppModal(${rep.id}, 'igreja')" class="px-3 py-1.5 rounded-xl bg-emerald-800 text-emerald-200 text-xs font-bold">WA Igreja</button>
         ${isAdmin ? `<button onclick="openRepertorioModal(${rep.id})" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-bold"><i class="fa-solid fa-pen mr-1"></i>Editar</button><button onclick="deleteRepertorio(${rep.id})" class="px-2.5 py-1.5 rounded-xl bg-rose-600/20 text-rose-400 text-xs font-bold" title="Excluir Culto"><i class="fa-solid fa-trash"></i></button>` : ""}`;
@@ -2341,10 +2349,14 @@
     }
 
     function updateBadges() {
-      document.getElementById("badge-total-musicas").textContent = songs.length;
-      document.getElementById("badge-total-repertorios").textContent = repertorios.length;
-      document.getElementById("drawer-badge-musicas").textContent = songs.length;
-      document.getElementById("drawer-badge-repertorios").textContent = repertorios.length;
+      const b1 = document.getElementById("badge-total-musicas");
+      const b2 = document.getElementById("badge-total-repertorios");
+      const d1 = document.getElementById("drawer-badge-musicas");
+      const d2 = document.getElementById("drawer-badge-repertorios");
+      if (b1) b1.textContent = songs.length;
+      if (b2) b2.textContent = repertorios.length;
+      if (d1) d1.textContent = songs.length;
+      if (d2) d2.textContent = repertorios.length;
     }
 
     document.addEventListener("click", (e) => {
