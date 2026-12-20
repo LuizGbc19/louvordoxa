@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA" />
   <title>DOXA — Equipe de Louvor e Adoração</title>
-  <link rel="manifest" href="./manifest.json?v=6.5.0" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=6.5.0" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=6.5.0" />
+  <link rel="manifest" href="./manifest.json?v=6.7.0" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=6.7.0" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=6.7.0" />
   <script>
     window.__DOXA_ICON_PNG__ = "./Logo.png";
     window.__doxaWaitingSw = null;
@@ -51,7 +51,7 @@
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="./css/theme.css?v=6.5.0" />
+  <link rel="stylesheet" href="./css/theme.css?v=6.7.0" />
 </head>
 <body class="min-h-screen flex flex-col relative">
 
@@ -59,7 +59,7 @@
   <div id="pwa-update-banner" class="hidden fixed top-0 left-0 right-0 z-[100] bg-black border-b-2 border-amber-400 px-4 py-2.5 items-center justify-between gap-3 shadow-2xl">
     <div class="flex items-center gap-2 text-xs font-extrabold text-amber-300">
       <i class="fa-solid fa-sparkles"></i>
-      <span>Nova versão do DOXA (v6.5.0) disponível!</span>
+      <span>Nova versão do DOXA (v6.7.0) disponível!</span>
     </div>
     <button type="button" onclick="applyPwaUpdateNow()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black uppercase">Atualizar Agora</button>
   </div>
@@ -112,7 +112,7 @@
         </div>
       </div>
     </div>
-    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v6.5.0</div>
+    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v6.7.0</div>
   </div>
 
   <!-- MENU LATERAL (☰) -->
@@ -513,7 +513,10 @@
             <div class="bg-[#09090d] border border-amber-500/35 rounded-2xl p-3.5 space-y-3 shadow-xl">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Mesa Multitrack Ao Vivo</span>
+                  <div class="flex items-center gap-2">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Mesa Multitrack Ao Vivo</span>
+                    <span id="vs-auto-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-cyan-300">—</span>
+                  </div>
                   <h3 id="vs-active-song-title" class="text-base sm:text-xl font-black text-white truncate">—</h3>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
@@ -546,7 +549,8 @@
 
               <!-- WAVEFORM INTERATIVA + PLAYHEAD + LOOP A-B -->
               <div class="bg-black border border-slate-800 rounded-2xl p-2.5 space-y-2">
-                <canvas id="vs-waveform-canvas" onclick="window.doxaVsWaveformClick(event)" class="w-full h-20 rounded-xl cursor-pointer block"></canvas>
+                <canvas id="vs-waveform-canvas" onclick="window.doxaVsWaveformClick(event)" class="w-full h-22 rounded-xl cursor-pointer block"></canvas>
+                <div id="vs-sections-bar" class="hidden flex items-center gap-1.5 overflow-x-auto custom-scroll py-1"></div>
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div class="flex items-center gap-2 font-mono">
                     <span id="vs-current-time" class="font-black text-white">00:00</span>
@@ -606,14 +610,48 @@
               </div>
             </div>
 
-            <!-- GRADE DE FADERS VERTICAIS ESTILO MOISES (SCROLL HORIZONTAL SUAVE NO CELULAR) -->
-            <div class="bg-[#09090d] border border-slate-800 rounded-2xl p-3 space-y-2.5 shadow-xl">
-              <div class="flex items-center justify-between">
-                <span class="text-[11px] font-black uppercase text-amber-300">Mesa de Stems (Toque em "▾ pistas" para ajuste fino)</span>
+            <!-- SUB-ABAS INTEGRADAS: MIXER | CIFRA (.TXT) | LETRA SINCRONIZADA (JSON) -->
+            <div class="bg-[#09090d] border border-slate-800 rounded-2xl p-3 space-y-3 shadow-xl">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" id="vs-subtab-mixer" onclick="window.doxaVsSwitchSubTab('mixer')" class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black">🎚️ Mixer</button>
+                  <button type="button" id="vs-subtab-cifra" onclick="window.doxaVsSwitchSubTab('cifra')" class="px-3.5 py-2 rounded-xl bg-black border border-slate-800 text-slate-300 text-xs font-bold">🎸 Cifra (.TXT)</button>
+                  <button type="button" id="vs-subtab-letra" onclick="window.doxaVsSwitchSubTab('letra')" class="px-3.5 py-2 rounded-xl bg-black border border-slate-800 text-slate-300 text-xs font-bold">🎤 Letra Ao Vivo</button>
+                </div>
                 <span class="text-[10px] text-slate-400">Atalhos: Espaço (Play) • L (Loop) • F (Fade 5s) • V (Só Voz)</span>
               </div>
-              <div id="vs-moises-faders" class="flex gap-2.5 overflow-x-auto custom-scroll pb-2"></div>
-              <div id="vs-expanded-group-box" class="hidden bg-[#050507] border border-amber-500/35 rounded-2xl p-3"></div>
+
+              <!-- SUB-ABA 1: MIXER VERTICAL ESTILO MOISES -->
+              <div id="vs-subview-mixer" class="space-y-2.5">
+                <div id="vs-moises-faders" class="flex gap-2.5 overflow-x-auto custom-scroll pb-2"></div>
+                <div id="vs-expanded-group-box" class="hidden bg-[#050507] border border-amber-500/35 rounded-2xl p-3"></div>
+              </div>
+
+              <!-- SUB-ABA 2: CIFRA .TXT INTEGRADA COM TRANSPOSIÇÃO -->
+              <div id="vs-subview-cifra" class="hidden space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-black border border-slate-800 rounded-xl px-3 py-2">
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="window.doxaVsChordShift(-1)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-black">Tom -</button>
+                    <span id="vs-chord-tom-lbl" class="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-xs font-black">Orig.</span>
+                    <button type="button" onclick="window.doxaVsChordShift(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-black">Tom +</button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="window.doxaVsChordFont(-1)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-bold">A-</button>
+                    <button type="button" onclick="window.doxaVsChordFont(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white text-xs font-bold">A+</button>
+                    <button type="button" onclick="window.doxaVsChordCols()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-amber-300 text-xs font-bold">1/2 Cols</button>
+                  </div>
+                </div>
+                <pre id="vs-chord-tab-pre" class="bg-black border border-slate-800 rounded-xl p-4 max-h-[520px] overflow-y-auto custom-scroll font-mono text-sm leading-relaxed whitespace-pre-wrap text-slate-100 select-text">Carregando cifra...</pre>
+              </div>
+
+              <!-- SUB-ABA 3: LETRA SINCRONIZADA (doxa_automacao.json) -->
+              <div id="vs-subview-letra" class="hidden space-y-2.5">
+                <div class="bg-black border border-amber-500/40 rounded-2xl p-4 text-center space-y-1.5">
+                  <div id="vs-live-lyric-cur" class="text-lg sm:text-xl font-black text-white whitespace-pre-line">Aguardando letra sincronizada...</div>
+                  <div id="vs-live-lyric-next" class="text-xs text-amber-300/80 font-semibold"></div>
+                </div>
+                <div id="vs-lyrics-slides-list" class="space-y-1.5 max-h-[380px] overflow-y-auto custom-scroll pr-1"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -665,7 +703,7 @@
       </div>
     </section>
 <!-- BOTÃO FLUTUANTE RETRÁTIL DE PALCO (APARECE E DESAPARECE NO CELULAR E NOTEBOOK) -->
-    <div id="stage-pro-toolbar" class="hidden fixed bottom-20 2xl:bottom-6 right-4 z-40 flex flex-col items-end gap-2">
+    <div id="stage-pro-toolbar" class="hidden" style="display:none !important;">
       <!-- PAINEL EXPANDIDO (OCULTO POR PADRÃO PARA NÃO OCUPAR ESPAÇO NA TELA) -->
       <div id="stage-fab-panel" class="hidden bg-zinc-950/95 border border-emerald-500/50 rounded-2xl p-3.5 shadow-2xl backdrop-blur-md w-72 sm:w-80 space-y-3 text-xs">
         <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
@@ -1052,17 +1090,18 @@
   </div>
 
 
-  <!-- MÓDULOS DOXA v6.5.0 -->
-  <script src="./js/core.js?v=6.6.0"></script>
-  <script src="./js/vs-live.js?v=6.6.0"></script>
-  <script src="./js/pdf-doxa.js?v=6.5.0"></script>
-  <script src="./js/palco.js?v=6.5.0"></script>
-  <script src="./js/ensaio.js?v=6.5.0"></script>
-  <script src="./js/celula.js?v=6.5.0"></script>
-  <script src="./js/auditoria.js?v=6.5.0"></script>
-  <script src="./js/paineis.js?v=6.5.0"></script>
-  <script src="./js/biblia.js?v=6.5.0"></script>
-  <script src="./js/fundos.js?v=6.5.0"></script>
-  <script src="./js/leiame.js?v=6.5.0"></script>
+  <!-- MÓDULOS DOXA v6.7.0 -->
+  <script src="./js/core.js?v=6.7.0"></script>
+  <script src="./js/vs-live.js?v=6.7.0"></script>
+  <script src="./js/gdrum-pro.js?v=6.7.0"></script>
+  <script src="./js/pdf-doxa.js?v=6.7.0"></script>
+  <script src="./js/palco.js?v=6.7.0"></script>
+  <script src="./js/ensaio.js?v=6.7.0"></script>
+  <script src="./js/celula.js?v=6.7.0"></script>
+  <script src="./js/auditoria.js?v=6.7.0"></script>
+  <script src="./js/paineis.js?v=6.7.0"></script>
+  <script src="./js/biblia.js?v=6.7.0"></script>
+  <script src="./js/fundos.js?v=6.7.0"></script>
+  <script src="./js/leiame.js?v=6.7.0"></script>
 </body>
 </html>
