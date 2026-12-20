@@ -38,7 +38,20 @@ async function loadDoxaBibleNbv() {
   return doxaBibleBooks;
 }
 
-function projectBibleVerseFromTab(refLabel, verseText) {
+let doxaBibleProjectedVerseIdx = -1;
+
+function sendBibleToReaperTelao(refLabel, verseText) {
+  try {
+    const base = (typeof doxaActiveRouterUrl === "string" && doxaActiveRouterUrl)
+      ? doxaActiveRouterUrl.replace(/\/+$/, "")
+      : (localStorage.getItem("doxa_reaper_remote_url") || "http://127.0.0.1:8080").replace(/\/+$/, "").replace(/\/doxa_.*$/i, "");
+    const cmdVal = Date.now() + ":BIBLE:" + refLabel + "|||" + verseText;
+    fetch(base + "/_/SET/EXTSTATE/DOXA_PLAYLIST/PROJ_CMD/" + encodeURIComponent(cmdVal), { mode: "no-cors", cache: "no-store" }).catch(() => {});
+  } catch (e) {}
+}
+
+function projectBibleVerseFromTab(refLabel, verseText, verseIdxOpt) {
+  if (typeof verseIdxOpt === "number") doxaBibleProjectedVerseIdx = verseIdxOpt;
   const payload = {
     mode: "bible",
     themeId: (typeof projState !== "undefined" && projState.themeId) ? projState.themeId : "ouro_liquido",
@@ -55,6 +68,20 @@ function projectBibleVerseFromTab(refLabel, verseText) {
     const ch = ("BroadcastChannel" in window) ? new BroadcastChannel("doxa_projecao_v1") : null;
     if (ch) { ch.postMessage({ type: "STATE", payload }); ch.close(); }
   } catch (e) {}
+  // Envia também para o Telão Local do REAPER (mesmo telão das músicas!)
+  sendBibleToReaperTelao(refLabel, verseText);
+
+  const navBar = document.getElementById("biblia-live-nav-bar");
+  const navLbl = document.getElementById("biblia-live-ref-lbl");
+  if (navBar) navBar.classList.remove("hidden");
+  if (navLbl) navLbl.textContent = refLabel;
+
+  document.querySelectorAll("[data-bible-vidx]").forEach(el => {
+    const active = Number(el.getAttribute("data-bible-vidx")) === doxaBibleProjectedVerseIdx;
+    el.classList.toggle("border-amber-400", active);
+    el.classList.toggle("bg-amber-500/10", active);
+  });
+
   const toast = document.getElementById("single-download-toast");
   const icon = document.getElementById("single-download-icon");
   const text = document.getElementById("single-download-text");
@@ -62,9 +89,54 @@ function projectBibleVerseFromTab(refLabel, verseText) {
     toast.classList.remove("hidden");
     if (icon) icon.className = "fa-solid fa-tv text-amber-400 text-base";
     if (text) text.textContent = `Projetado no Telão: ${refLabel}`;
-    setTimeout(() => toast.classList.add("hidden"), 2000);
+    setTimeout(() => toast.classList.add("hidden"), 1800);
   }
 }
+
+function stepProjectedBibleVerse(delta) {
+  if (!doxaBibleBooks) return;
+  const book = doxaBibleBooks[doxaBibleBookIdx];
+  if (!book) return;
+  const verses = book.chapters[doxaBibleChapIdx] || [];
+  if (!verses.length) return;
+
+  let nextIdx = (doxaBibleProjectedVerseIdx < 0 ? 0 : doxaBibleProjectedVerseIdx + delta);
+  if (nextIdx < 0) {
+    if (doxaBibleChapIdx > 0) {
+      doxaBibleChapIdx--;
+      renderDoxaBibleSelectors();
+      renderDoxaBibleChapter();
+      const prevVerses = book.chapters[doxaBibleChapIdx] || [];
+      nextIdx = Math.max(0, prevVerses.length - 1);
+    } else {
+      nextIdx = 0;
+    }
+  } else if (nextIdx >= verses.length) {
+    if (doxaBibleChapIdx < book.chapters.length - 1) {
+      doxaBibleChapIdx++;
+      renderDoxaBibleSelectors();
+      renderDoxaBibleChapter();
+      nextIdx = 0;
+    } else {
+      nextIdx = verses.length - 1;
+    }
+  }
+  const curVerses = book.chapters[doxaBibleChapIdx] || [];
+  if (!curVerses[nextIdx]) return;
+  const ref = `${book.name} ${doxaBibleChapIdx + 1}:${nextIdx + 1}`;
+  projectBibleVerseFromTab(ref, curVerses[nextIdx], nextIdx);
+  const rowEl = document.querySelector(`[data-bible-vidx="${nextIdx}"]`);
+  if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+document.addEventListener("keydown", (e) => {
+  const view = document.getElementById("view-biblia");
+  if (!view || view.classList.contains("hidden")) return;
+  const tag = (e.target && e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  if (e.key === "ArrowRight") { e.preventDefault(); stepProjectedBibleVerse(1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); stepProjectedBibleVerse(-1); }
+});
 
 function copyBibleVerseText(refLabel, verseText) {
   const full = `"${verseText}" (${refLabel} — NBV)`;
@@ -106,13 +178,13 @@ function renderDoxaBibleChapter() {
     const safeRef = ref.replace(/'/g, "\\'");
     const safeTxt = String(vTxt).replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, " ");
     return `
-      <div class="p-3 rounded-xl bg-black border border-slate-800 hover:border-amber-500/40 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 transition">
+      <div data-bible-vidx="${vIdx}" class="p-3 rounded-xl bg-black border border-slate-800 hover:border-amber-500/40 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 transition">
         <div class="text-xs sm:text-sm text-slate-100 leading-relaxed flex-1">
           <span class="inline-block px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-black text-[11px] mr-2">${vIdx + 1}</span>${vTxt.replace(/</g, "&lt;")}
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
           <button type="button" onclick="copyBibleVerseText('${safeRef}', '${safeTxt}')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-[11px] font-bold" title="Copiar versículo">📋</button>
-          <button type="button" onclick="projectBibleVerseFromTab('${safeRef}', '${safeTxt}')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-black text-[11px] font-black flex items-center gap-1" title="Projetar no Telão">📺 Projetar</button>
+          <button type="button" onclick="projectBibleVerseFromTab('${safeRef}', '${safeTxt}', ${vIdx})" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-black text-[11px] font-black flex items-center gap-1" title="Projetar no Telão">📺 Projetar</button>
         </div>
       </div>`;
   }).join("");
@@ -280,6 +352,13 @@ function ensureBibliaDomAndNav() {
         <div class="flex items-center justify-between border-b border-slate-800 pb-2">
           <h3 id="biblia-chapter-title" class="text-sm font-black text-amber-300">Carregando Bíblia NBV...</h3>
           <button type="button" onclick="document.getElementById('biblia-search-input').value='';renderDoxaBibleChapter();" class="text-[11px] text-slate-400 hover:text-white font-bold">Voltar ao Capítulo</button>
+        </div>
+        <div id="biblia-live-nav-bar" class="hidden bg-black border border-amber-500/50 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs font-black text-amber-300">📺 No Telão: <span id="biblia-live-ref-lbl" class="text-white">—</span></span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="stepProjectedBibleVerse(-1)" class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-xs font-black">◀ Versículo Ant. (←)</button>
+            <button type="button" onclick="stepProjectedBibleVerse(1)" class="px-3 py-1.5 rounded-lg bg-amber-500 text-black text-xs font-black">Próx. Versículo (→) ▶</button>
+          </div>
         </div>
         <div id="biblia-verses-list" class="space-y-2"></div>
       </div>

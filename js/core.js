@@ -6478,17 +6478,18 @@
 
       const matchToken = (txt) => {
         const n = txt.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+        if (!n) return null;
         // Controle & Guia
         if (/\b(metronome|metronomo|click)\b/.test(n)) return "METRONOME";
         if (/\b(guia|guide|cue|cues|regencia)\b/.test(n)) return "GUIA";
 
-        // Bateria (Grupo BATERIA)
+        // Bateria (Grupo BATERIA) — NUNCA usar sigla solta "oh" (evita falso positivo em "Oh Santa Noite"!)
         if (/\b(other\s*kit|perc|percussao|drums|drum|bateria|batera)\b/.test(n)) return "OTHER_KIT";
         if (/\b(kick|bumbo)\b/.test(n)) return "KICK";
         if (/\b(snare|caixa)\b/.test(n)) return "SNARE";
         if (/\b(toms|tom|surdo)\b/.test(n)) return "TOMS";
         if (/\b(hi\s*hat|hihat|chimbal)\b/.test(n)) return "HIHAT";
-        if (/\b(cymbals|cymbal|pratos|prato|crash|ride|overheads|oh)\b/.test(n)) return "CYMBALS";
+        if (/\b(cymbals|cymbal|pratos|prato|crash|ride|overheads|overhead|oh\s*l|oh\s*r)\b/.test(n)) return "CYMBALS";
 
         // Instrumentos com Trastes (Grupo TRASTES)
         if (/\b(bass|baixo|contrabaixo)\b/.test(n)) return "BASS";
@@ -6511,7 +6512,15 @@
         return null;
       };
 
-      // Testa primeiro no nome limpo completo (preserva 'Acoustic Guitars', 'Background Vocals', 'Hi-Hat', 'other_kit')
+      // Prioriza os segmentos após o nome da música (padrão Moises: "Nome da Musica-Instrumento-D major-156bpm")
+      const segments = clean.split(/[-–—_]/).map(s => s.trim()).filter(Boolean);
+      if (segments.length >= 2) {
+        for (let idx = segments.length - 1; idx >= 1; idx--) {
+          const hit = matchToken(segments[idx]);
+          if (hit) return hit;
+        }
+      }
+
       return matchToken(clean) || "OTHERS";
     };
 
@@ -8810,18 +8819,40 @@
 
           if (!songFiles.some(sf => sf.slotId === "CONTINUOUS_PAD")) {
             let padExt = "wav", padBlob = null;
+            let targetPadDir = songDirHandle;
+            if (!targetPadDir && localVsRootHandle) {
+              try { targetPadDir = await localVsRootHandle.getDirectoryHandle(folderTitle, { create: true }); } catch (ePD) { targetPadDir = localVsRootHandle; }
+            }
             if (!padPack.isBuiltin && padPack.tons && padPack.tons[padNote]) {
-              padExt = padPack.tons[padNote].extensao || "mp3";
-              if (songDirHandle) {
-                try { const rp = await fetchTrackCachedOrNetwork(padPack.tons[padNote].audioRef, true); padBlob = new Blob([base64ToUint8Array(rp.base64)], { type: rp.mimeType || "audio/mpeg" }); } catch (eP) {}
-              }
-            } else if (songDirHandle) {
+              try {
+                const rp = await fetchTrackCachedOrNetwork(padPack.tons[padNote].audioRef, true);
+                if (rp && rp.base64) {
+                  padExt = padPack.tons[padNote].extensao || "mp3";
+                  padBlob = new Blob([base64ToUint8Array(rp.base64)], { type: rp.mimeType || "audio/mpeg" });
+                }
+              } catch (eP) {}
+            }
+            // Fallback garantido: sintetiza Continuous Pad WAV quente se Drive falhar ou for pack nativo
+            if (!padBlob) {
+              padExt = "wav";
               padBlob = buildSynthesizedPadLoopWavBytes(padNote, padPack);
             }
             const padFileName = `Continuous_Pad_${padNote.replace("#", "s")}.${padExt}`;
             let padFilePath = basePath ? `${basePath}${sep}${folderTitle}${sep}${padFileName}` : `${folderTitle}${sep}${padFileName}`;
-            if (songDirHandle && padBlob) {
-              try { const ph = await songDirHandle.getFileHandle(padFileName, { create: true }); const w = await ph.createWritable(); await w.write(padBlob); await w.close(); padFilePath = `${folderTitle}\\${padFileName}`; } catch (ePW) {}
+            if (targetPadDir && padBlob) {
+              try {
+                const ph = await targetPadDir.getFileHandle(padFileName, { create: true });
+                const w = await ph.createWritable(); await w.write(padBlob); await w.close();
+                padFilePath = (targetPadDir === localVsRootHandle) ? padFileName : `${folderTitle}\\${padFileName}`;
+              } catch (ePW) {}
+            } else if (padBlob) {
+              try {
+                const aPad = document.createElement("a");
+                aPad.href = URL.createObjectURL(padBlob);
+                aPad.download = padFileName;
+                aPad.click();
+                padFilePath = padFileName;
+              } catch (eDlPad) {}
             }
             songFiles.push({
               displayName: `Pad (${padNote}) - ${b.musica}`,

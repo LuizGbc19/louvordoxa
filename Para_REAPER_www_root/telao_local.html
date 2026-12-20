@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DOXA Telão — Projeção Ao Vivo v1.5</title>
+  <title>DOXA Telão — Projeção Ao Vivo v1.6</title>
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Black+Ops+One&family=Cinzel:wght@700;900&family=Great+Vibes&family=Inter:wght@500;600;700;800;900&family=Montserrat:wght@700;800;900&family=Pacifico&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
@@ -61,6 +61,27 @@
       text-shadow: 0 4px 22px rgba(0,0,0,0.88), 0 2px 6px rgba(0,0,0,0.92);
     }
     #lyric-text.uppercase-on { text-transform: uppercase; letter-spacing: 0.03em; }
+
+    
+    /* ESTILOS MODERNOS DE IGREJA (LIMPOS E LEGÍVEIS) */
+    #lyric-text.style-clean_bold {
+      font-family: 'Inter', 'Montserrat', sans-serif; font-weight: 800;
+      letter-spacing: -0.02em; line-height: 1.18;
+    }
+    #lyric-text.style-editorial_serif {
+      font-family: 'Playfair Display', Georgia, serif; font-weight: 700; font-style: normal;
+      letter-spacing: 0.01em; line-height: 1.24;
+    }
+    #lyric-text.style-lower_worship {
+      font-family: 'Montserrat', sans-serif; font-weight: 800;
+      background: rgba(5, 5, 8, 0.62); padding: 1.8vh 3.2vw; border-radius: 18px;
+      border-bottom: 3px solid rgba(232, 200, 114, 0.78);
+      backdrop-filter: blur(8px);
+    }
+    #lyric-text.style-caixa_alta {
+      font-family: 'Montserrat', sans-serif; font-weight: 800;
+      text-transform: uppercase; letter-spacing: 0.10em; line-height: 1.25;
+    }
 
     #lyric-text.style-conferencia {
       font-family: 'Montserrat', sans-serif; font-weight: 900;
@@ -286,13 +307,19 @@
     { id: "natal_ouro",      nome: "Natal (Belém)",       cat: "Natal",      preview: "linear-gradient(135deg,#071330,#1b3b75,#f5d276)" },
     { id: "natal_vermelho",  nome: "Natal (Noite de Paz)",cat: "Natal",      preview: "linear-gradient(135deg,#2b060d,#7f1d1d,#f5d276)" },
     { id: "ano_novo_fogos",  nome: "Ano Novo (Fogos)",    cat: "Ano Novo",   preview: "linear-gradient(135deg,#090914,#332508,#fbbf24)" },
-    { id: "ano_novo_luz",    nome: "Ano Novo (Novo Tempo)",cat:"Ano Novo",   preview: "linear-gradient(135deg,#120d05,#6e4e10,#fde68a)" }
+    { id: "ano_novo_luz",    nome: "Ano Novo (Novo Tempo)",cat:"Ano Novo",   preview: "linear-gradient(135deg,#120d05,#6e4e10,#fde68a)" },
+    { id: "nuvens_suaves",   nome: "Nuvens Suaves",       cat: "Clean",      preview: "linear-gradient(135deg,#0b172a,#1e3a5f,#93c5fd)" },
+    { id: "raios_luz",       nome: "Raios de Luz",        cat: "Adoração",   preview: "linear-gradient(135deg,#0f172a,#422006,#fef08a)" },
+    { id: "particulas_azuis",nome: "Partículas Azuis",    cat: "Moderno",    preview: "linear-gradient(135deg,#020617,#0c4a6e,#38bdf8)" },
+    { id: "gradiente_minimal",nome:"Gradiente Minimal",   cat: "Clean",      preview: "linear-gradient(135deg,#0f172a,#1e1b4b,#312e81)" },
+    { id: "por_do_sol",      nome: "Pôr do Sol Worship",  cat: "Adoração",   preview: "linear-gradient(135deg,#1f1024,#9a3412,#f59e0b)" }
   ];
 
   function createThemeRenderer(canvas, opts) {
     const cfg = Object.assign({ maxWidth: 854, fps: 40 }, opts || {});
     const ctx = canvas.getContext("2d", { alpha: false });
     let themeId = "ouro_liquido";
+    let speedMult = 1.0;
     let animId = null;
     let startMs = performance.now();
     let lastDrawMs = 0;
@@ -367,7 +394,7 @@
       resize();
       const w = canvas.width, h = canvas.height;
       const u = h / 540; // Unidade proporcional: garante 100% de igualdade visual entre prévia e telão!
-      const t = (now - startMs) * 0.001;
+      const t = (now - startMs) * 0.001 * speedMult;
 
       const mult = audio.explosion ? 1.85 : 1.0;
       smoothKick += ((audio.kick * mult) - smoothKick) * 0.28;
@@ -756,6 +783,95 @@
         }
         ctx.restore();
         drawDust(w, h, t, "254,249,195", 0.95 + s * 0.5, 1.1, false);
+      } else if (themeId === "nuvens_suaves") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#081426");
+        bg.addColorStop(0.55, "#153257");
+        bg.addColorStop(1, "#0b1c36");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        bokeh.forEach((b, bi) => {
+          b.x += (0.00028 + (bi % 3) * 0.0001) * speedMult;
+          if (b.x > 1.25) b.x = -0.25;
+          const rad = (0.14 + (bi % 4) * 0.05) * h * (1 + k * 0.12);
+          const g = ctx.createRadialGradient(b.x * w, b.y * h, 4, b.x * w, b.y * h, rad);
+          g.addColorStop(0, `rgba(186, 230, 253, ${0.14 + e * 0.08})`);
+          g.addColorStop(0.6, `rgba(125, 211, 252, ${0.06})`);
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(b.x * w, b.y * h, rad, 0, Math.PI * 2); ctx.fill();
+        });
+        drawDust(w, h, t, "224,242,254", 0.55, 0.45 * speedMult, false);
+
+      } else if (themeId === "raios_luz") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#070b14");
+        bg.addColorStop(0.5, "#1f1910");
+        bg.addColorStop(1, "#09080c");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5, cy = -h * 0.12;
+        for (let i = 0; i < 7; i++) {
+          const ang = -0.58 + (i / 6) * 1.16 + Math.sin(t * 0.35 + i) * 0.07;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const rg = ctx.createLinearGradient(0, 0, 0, h * 1.35);
+          rg.addColorStop(0, `rgba(254, 240, 138, ${0.32 + s * 0.2})`);
+          rg.addColorStop(0.65, `rgba(234, 179, 8, ${0.09 + k * 0.08})`);
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.moveTo(-22 * u, 0); ctx.lineTo(22 * u, 0);
+          ctx.lineTo(95 * u, h * 1.35); ctx.lineTo(-95 * u, h * 1.35);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        drawDust(w, h, t, "254,249,195", 0.75 + s * 0.4, 0.55 * speedMult, false);
+
+      } else if (themeId === "particulas_azuis") {
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        bg.addColorStop(0, "#020617");
+        bg.addColorStop(0.5, "#082f49");
+        bg.addColorStop(1, "#020617");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.5, 10 * u, w * 0.5, h * 0.5, Math.max(w, h) * (0.55 + k * 0.18));
+        glow.addColorStop(0, `rgba(56, 189, 248, ${0.28 + k * 0.22})`);
+        glow.addColorStop(0.6, `rgba(14, 116, 144, ${0.12 + e * 0.1})`);
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+        drawDust(w, h, t, "125,211,252", 1.1 + s * 0.8, 0.9 * speedMult, false);
+
+      } else if (themeId === "gradiente_minimal") {
+        const shift = Math.sin(t * 0.25) * 0.2;
+        const bg = ctx.createLinearGradient(w * (0.1 + shift), 0, w * (0.9 - shift), h);
+        bg.addColorStop(0, "#0b1120");
+        bg.addColorStop(0.48, "#1e1b4b");
+        bg.addColorStop(1, "#0f172a");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const orb = ctx.createRadialGradient(w * (0.5 + shift * 0.8), h * 0.45, 8 * u, w * 0.5, h * 0.5, Math.max(w, h) * 0.6);
+        orb.addColorStop(0, `rgba(99, 102, 241, ${0.22 + k * 0.15})`);
+        orb.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = orb;
+        ctx.fillRect(0, 0, w, h);
+
+      } else if (themeId === "por_do_sol") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#140b24");
+        bg.addColorStop(0.52, "#6c2420");
+        bg.addColorStop(1, "#c2611a");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const sun = ctx.createRadialGradient(w * 0.5, h * 0.82, 8 * u, w * 0.5, h * 0.82, Math.max(w, h) * (0.58 + k * 0.15));
+        sun.addColorStop(0, `rgba(254, 240, 138, ${0.55 + s * 0.2})`);
+        sun.addColorStop(0.45, `rgba(251, 146, 60, ${0.28 + k * 0.15})`);
+        sun.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, w, h);
+        drawDust(w, h, t, "253,230,138", 0.8 + s * 0.5, 0.65 * speedMult, false);
       }
 
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
@@ -771,6 +887,7 @@
       start() { if (!animId) animId = requestAnimationFrame(drawFrame); },
       stop() { if (animId) { cancelAnimationFrame(animId); animId = null; } },
       setTheme(id) { themeId = id || "ouro_liquido"; },
+      setSpeed(sp) { speedMult = Math.max(0.25, Math.min(2.5, Number(sp) || 1.0)); },
       setAudio(a) { if (a) audio = Object.assign(audio, a); }
     };
   }
@@ -816,8 +933,9 @@
     function applyState(state) {
       if (!state) return;
 
-      // 1. Tema ou Mídia customizada + Cor / Paleta do Fundo
+      // 1. Tema ou Mídia customizada + Cor / Paleta / Velocidade / Blur / Escurecimento
       if (state.themeId) renderer.setTheme(state.themeId);
+      if (typeof renderer.setSpeed === "function") renderer.setSpeed(state.bgSpeed || 1.0);
       const BG_COLOR_FILTERS = {
         original: "none",
         gold:   "sepia(0.55) saturate(1.75) hue-rotate(-10deg)",
@@ -832,24 +950,32 @@
       const bgFilter = (state.bgColor === "custom")
         ? `hue-rotate(${Number(state.bgHue) || 0}deg) saturate(1.3)`
         : (BG_COLOR_FILTERS[state.bgColor] || "none");
-      canvas.style.filter = bgFilter;
+      const blurPx = Math.max(0, Math.min(20, Number(state.bgBlur) || 0));
+      const fullBgFilter = (bgFilter === "none" ? "" : bgFilter + " ") + (blurPx > 0 ? `blur(${blurPx}px)` : "");
+      const finalFilter = fullBgFilter.trim() || "none";
+      canvas.style.filter = finalFilter;
+      canvas.style.transform = blurPx > 0 ? "scale(1.04)" : "none";
 
       const imgEl = document.getElementById("bg-media-img");
       const vidEl = document.getElementById("bg-media-video");
       const dimEl = document.getElementById("bg-dimmer");
-      imgEl.style.filter = bgFilter;
-      vidEl.style.filter = bgFilter;
+      imgEl.style.filter = finalFilter;
+      vidEl.style.filter = finalFilter;
+      imgEl.style.transform = blurPx > 0 ? "scale(1.04)" : "none";
+      vidEl.style.transform = blurPx > 0 ? "scale(1.04)" : "none";
+
+      const userDim = (state.bgDim !== undefined && state.bgDim !== null) ? Math.max(0, Math.min(0.88, Number(state.bgDim))) : null;
       if (state.customBgUrl && state.customBgType === "image") {
         if (imgEl.src !== state.customBgUrl) imgEl.src = state.customBgUrl;
         imgEl.style.display = "block"; vidEl.style.display = "none";
-        if (dimEl) dimEl.style.background = "rgba(0,0,0,0.22)";
+        if (dimEl) dimEl.style.background = `rgba(0,0,0,${userDim !== null ? userDim : 0.25})`;
       } else if (state.customBgUrl && state.customBgType === "video") {
         if (vidEl.src !== state.customBgUrl) { vidEl.src = state.customBgUrl; vidEl.play().catch(() => {}); }
         vidEl.style.display = "block"; imgEl.style.display = "none";
-        if (dimEl) dimEl.style.background = "rgba(0,0,0,0.22)";
+        if (dimEl) dimEl.style.background = `rgba(0,0,0,${userDim !== null ? userDim : 0.25})`;
       } else {
         imgEl.style.display = "none"; vidEl.style.display = "none";
-        if (dimEl) dimEl.style.background = "rgba(0,0,0,0)";
+        if (dimEl) dimEl.style.background = `rgba(0,0,0,${userDim !== null ? userDim : 0})`;
       }
 
       // 2. Posição, Tipografia e Escala
@@ -868,6 +994,17 @@
         baseVw = len > 240 ? 2.6 : (len > 150 ? 3.2 : (len > 90 ? 3.9 : 4.6));
       }
       lyricEl.style.fontSize = `clamp(22px, ${(baseVw * scale).toFixed(2)}vw, 136px)`;
+      lyricEl.style.color = state.textColor || "";
+      lyricEl.style.lineHeight = state.lineHeight ? String(state.lineHeight) : "";
+      const mX = Math.max(3, Math.min(20, Number(state.marginX) || 6));
+      stage.style.paddingLeft = mX + "vw";
+      stage.style.paddingRight = mX + "vw";
+      const shMode = state.textShadow || "soft";
+      if (shMode === "none") lyricEl.style.textShadow = "none";
+      else if (shMode === "strong") lyricEl.style.textShadow = "0 6px 28px rgba(0,0,0,0.98), 0 3px 10px rgba(0,0,0,0.98), 0 0 8px rgba(0,0,0,0.9)";
+      else if (shMode === "outline") lyricEl.style.textShadow = "-2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 4px 18px rgba(0,0,0,0.9)";
+      else lyricEl.style.textShadow = "";
+      if (styleId === "lower_worship") stage.classList.add("pos-bottom");
 
       // 3. Blackout
       document.getElementById("blackout-layer").classList.toggle("active", state.mode === "black");

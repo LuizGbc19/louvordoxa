@@ -3,6 +3,77 @@
 // ============================================================================
 let celulaGeneratedList = []; // [{ song, role: 'BAU' | 'RANDOM', daysAgo, lastDiaStr }]
 
+// Histórico anti-repetição dos sorteios da Célula (evita repetir músicas até rodar o catálogo)
+let celulaRecentHistoryIds = [];
+try {
+  celulaRecentHistoryIds = JSON.parse(localStorage.getItem("doxa_celula_recent_ids_v1") || "[]") || [];
+} catch (e) { celulaRecentHistoryIds = []; }
+
+function rememberCelulaDrawnIds(idList) {
+  const maxMem = Math.max(15, Math.floor(songs.length * 0.45));
+  idList.forEach(id => {
+    const n = Number(id);
+    if (!n) return;
+    celulaRecentHistoryIds = celulaRecentHistoryIds.filter(x => x !== n);
+    celulaRecentHistoryIds.push(n);
+  });
+  if (celulaRecentHistoryIds.length > maxMem) {
+    celulaRecentHistoryIds = celulaRecentHistoryIds.slice(-maxMem);
+  }
+  try { localStorage.setItem("doxa_celula_recent_ids_v1", JSON.stringify(celulaRecentHistoryIds)); } catch (e) {}
+}
+
+function addSingleCelulaSongToRepertorio(songId) {
+  if (!isAdmin) { handleAdminButtonClick(); return; }
+  const s = songs.find(x => Number(x.id) === Number(songId));
+  if (!s) return;
+  const targetRep = repertorios.find(r => Number(r.id) === Number(selectedRepertorioId)) || findNextUpcomingRepertorio();
+  if (!targetRep) {
+    openRepertorioModal(null);
+    draftRepertorioItems = [{ momento: "Célula", musica: s.musica, autor: s.autor || "", tom: s.tom || "", ref: s.ref || "", fileId: s.fileId || "" }];
+    renderDraftRepertorioItems();
+    return;
+  }
+  if ((targetRep.itens || []).some(it => normalizeSongKey(it.musica) === normalizeSongKey(s.musica))) {
+    alert(`"${s.musica}" já está no repertório ${targetRep.dia} (${targetRep.culto}).`);
+    return;
+  }
+  if (!confirm(`Adicionar "${s.musica}" ao repertório ${targetRep.dia} (${targetRep.culto} — ${targetRep.tema})?`)) return;
+  targetRep.itens = targetRep.itens || [];
+  targetRep.itens.push({ momento: "Louvor", musica: s.musica, autor: s.autor || "", tom: s.tom || "", ref: s.ref || "", fileId: s.fileId || "" });
+  dbPut("catalog", "mainData", { songs, repertorios, constantes: sheetConstants, folderUrl: fixedFolderUrl });
+  pushToGoogleSheet({ action: "updateRepertorio", original: { id: targetRep.id, dia: targetRep.dia, tema: targetRep.tema, culto: targetRep.culto }, repertorio: targetRep });
+  renderRepertorios();
+  alert(`✓ "${s.musica}" adicionada ao repertório ${targetRep.dia} (${targetRep.culto})! O Baú foi atualizado.`);
+}
+
+async function saveAllCelulaAsRepertorio() {
+  if (!isAdmin) { handleAdminButtonClick(); return; }
+  if (!celulaGeneratedList.length) return;
+  const hoje = formatDatePtBr(new Date());
+  const dia = prompt("Data deste repertório de Célula (DD/MM/AAAA):", hoje);
+  if (!dia || !dia.trim()) return;
+  const tema = prompt("Tema da Célula:", "Célula DOXA") || "Célula DOXA";
+  const novoRep = {
+    id: Date.now(),
+    dia: dia.trim(),
+    culto: "Célula",
+    tema: tema.trim(),
+    itens: celulaGeneratedList.map(entry => {
+      const s = entry.song;
+      return { momento: entry.role === "BAU" ? "Baú" : "Louvor", musica: s.musica, autor: s.autor || "", tom: s.tom || "", ref: s.ref || "", fileId: s.fileId || "" };
+    })
+  };
+  repertorios.unshift(novoRep);
+  selectedRepertorioId = novoRep.id;
+  await dbPut("catalog", "mainData", { songs, repertorios, constantes: sheetConstants, folderUrl: fixedFolderUrl });
+  pushToGoogleSheet({ action: "saveRepertorio", original: null, repertorio: novoRep });
+  renderRepertorios();
+  alert(`✅ Repertório de Célula (${novoRep.dia}) salvo com as ${novoRep.itens.length} músicas! O histórico do Baú já foi atualizado.`);
+}
+
+
+
 function isHymnSongName(name) {
   if (!name) return false;
   const s = String(name).trim();
@@ -62,11 +133,19 @@ function generateCelulaRandomSetlist() {
     return;
   }
 
+  const recentSet = new Set(celulaRecentHistoryIds);
+  let freshEligible = eligible.filter(s => !recentSet.has(Number(s.id)));
+  if (freshEligible.length < 5) {
+    celulaRecentHistoryIds = [];
+    try { localStorage.setItem("doxa_celula_recent_ids_v1", "[]"); } catch (e) {}
+    freshEligible = eligible;
+  }
+
   const usedIds = new Set();
   const result = [];
 
-  // 1. Escolhe 2 músicas do Baú (muito tempo sem cantar)
-  const bauPool = getBauRankedPool(eligible, usedIds);
+  // 1. Escolhe 2 músicas do Baú (muito tempo sem cantar, sem repetir sorteios recentes)
+  const bauPool = getBauRankedPool(freshEligible, usedIds);
   for (let i = 0; i < Math.min(2, bauPool.length); i++) {
     const pick = bauPool[i];
     usedIds.add(Number(pick.song.id));
@@ -78,8 +157,8 @@ function generateCelulaRandomSetlist() {
     });
   }
 
-  // 2. Escolhe 3 músicas aleatórias dentre as restantes (sem hinos)
-  const randomPool = shuffleArrayCopy(eligible.filter(s => !usedIds.has(Number(s.id))));
+  // 2. Escolhe 3 músicas aleatórias dentre as restantes (sem hinos e sem repetir recentes)
+  const randomPool = shuffleArrayCopy(freshEligible.filter(s => !usedIds.has(Number(s.id))));
   for (let i = 0; i < Math.min(3, randomPool.length); i++) {
     const s = randomPool[i];
     const st = getSongLastPlayedStats(s.musica) || { daysAgo: null, lastDiaStr: "" };
@@ -92,6 +171,7 @@ function generateCelulaRandomSetlist() {
     });
   }
 
+  rememberCelulaDrawnIds(result.map(x => x.song.id));
   celulaGeneratedList = result;
   renderCelulaSetlist();
 }
@@ -194,6 +274,9 @@ function renderCelulaSetlist() {
             <i class="fa-solid fa-file-pdf"></i><span>PDF</span>
           </button>
           ${info.audio ? `<a href="${info.audio}" target="_blank" class="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 flex items-center justify-center" title="Ouvir no YouTube"><i class="fa-brands fa-youtube"></i></a>` : ""}
+          <button type="button" onclick="addSingleCelulaSongToRepertorio(${entry.song.id})" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1" title="Adicionar ao repertório atual e atualizar Baú">
+            <i class="fa-solid fa-calendar-plus"></i><span>+ Rep</span>
+          </button>
           <button type="button" onclick="rerollSingleCelulaSlot(${idx})" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1" title="Sortear outra música neste slot">
             <i class="fa-solid fa-shuffle"></i><span>Trocar</span>
           </button>
@@ -335,6 +418,9 @@ function ensureCelulaDomAndNav() {
           </button>
           <button type="button" onclick="gerarPdfMescladoCelula()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5">
             <i class="fa-solid fa-file-pdf"></i><span>PDF das 5</span>
+          </button>
+          <button type="button" onclick="saveAllCelulaAsRepertorio()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5" title="Salva estas 5 músicas como um Repertório de Célula na planilha (atualiza o Baú)">
+            <i class="fa-solid fa-calendar-check"></i><span>Salvar como Repertório</span>
           </button>
           <button type="button" onclick="copyCelulaSetlistWhatsApp()" class="px-3.5 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
             <i class="fa-brands fa-whatsapp"></i><span>Copiar WA</span>

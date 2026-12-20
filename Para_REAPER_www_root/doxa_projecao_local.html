@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DOXA Projeção Local (REAPER Direto) — v1.5</title>
+  <title>DOXA Projeção Local (REAPER Direto) — v1.7</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Black+Ops+One&family=Cinzel:wght@700;900&family=Great+Vibes&family=Pacifico&display=swap" rel="stylesheet" />
@@ -33,7 +33,7 @@
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-amber-500/20 border gold-border flex items-center justify-center text-amber-300 font-black">DX</div>
         <div>
-          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.5 — Telão + Timer + Bíblia NBV + Fundos Drive</h1>
+          <h1 class="text-sm sm:text-base font-black text-white">DOXA Projeção Local v1.7 — Telão + Timer + Bíblia NBV + Fundos Drive</h1>
           <p class="text-[11px] text-zinc-400">Atalhos: <strong>Espaço</strong> (Avançar) • <strong>S</strong> (Logo) • <strong>B</strong> (Preto) • <strong>E</strong> (Editar)</p>
         </div>
       </div>
@@ -117,7 +117,7 @@
         <!-- TEMAS + FUNDOS DRIVE + ESTILO DE LETRA + LOGO -->
         <div class="bg-[#0a0a0d] border border-zinc-800 rounded-2xl p-3 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-black uppercase text-amber-300">14 Temas & Fundos</span>
+            <span class="text-[11px] font-black uppercase text-amber-300">19 Temas & Fundos</span>
             <div class="flex items-center gap-1.5">
               <button onclick="loadDriveFundos()" class="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-amber-300">☁️ Fundos Drive</button>
               <label class="px-2 py-1 rounded-lg bg-black border border-zinc-700 text-[10px] font-bold text-zinc-200 cursor-pointer">
@@ -158,14 +158,14 @@
 
           <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-zinc-800 text-[11px]">
             <select onchange="state.textStyle=this.value;broadcastState();" class="px-2 py-1.5 bg-black border border-zinc-700 rounded-lg text-amber-300 font-bold">
-              <option value="conferencia" selected>Estilo: Conferência</option>
-              <option value="exaltado">✨ Estilo: Seja Exaltado</option>
-              <option value="poster">🔥 Estilo: Poster Impacto</option>
-              <option value="misericordia">🎨 Estilo: Misericórdia</option>
-              <option value="impacto">Estilo: Impacto LED</option>
-              <option value="adoracao">Estilo: Adoração Serif</option>
-              <option value="minimal">Estilo: Minimalista</option>
-              <option value="doxa_gold">Estilo: DOXA Gold</option>
+                            <option value="conferencia" selected>Estilo: Conferência Bold</option>
+              <option value="clean_bold">Clean Moderno</option>
+              <option value="editorial_serif">Editorial Serif</option>
+              <option value="lower_worship">Lower-Third Worship</option>
+              <option value="caixa_alta">Caixa Alta Espaçada</option>
+              <option value="impacto">Impacto LED</option>
+              <option value="minimal">Minimalista</option>
+              <option value="doxa_gold">DOXA Gold</option>
             </select>
             <select onchange="state.textAnim=this.value;broadcastState();" class="px-2 py-1.5 bg-black border border-zinc-700 rounded-lg text-white font-bold">
               <option value="blur" selected>Anim: Glow / Blur</option>
@@ -195,6 +195,46 @@
               <input type="checkbox" onchange="state.hideLogoText=this.checked;broadcastState();" /><span>Só a imagem (sem texto)</span>
             </label>
           </div>
+          <!-- PERSONALIZAÇÃO AVANÇADA (VELOCIDADE, ESCURECER, BLUR, COR DO TEXTO, SOMBRA, ENTRELINHA, MARGEM) -->
+          <div class="pt-2 border-t border-zinc-800 space-y-2 text-[10px]">
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-zinc-400 font-bold">Vel. Fundo
+                <input type="range" min="0.3" max="2.0" step="0.1" value="1.0" oninput="state.bgSpeed=Number(this.value);if(renderer.setSpeed)renderer.setSpeed(state.bgSpeed);broadcastState();" class="w-full mt-0.5" />
+              </label>
+              <label class="text-zinc-400 font-bold">Escurecer
+                <input type="range" min="0" max="0.80" step="0.05" value="0" oninput="state.bgDim=Number(this.value);broadcastState();" class="w-full mt-0.5" />
+              </label>
+              <label class="text-zinc-400 font-bold">Blur (px)
+                <input type="range" min="0" max="14" step="1" value="0" oninput="state.bgBlur=Number(this.value);broadcastState();" class="w-full mt-0.5" />
+              </label>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="text-zinc-400 font-bold">Entrelinha
+                <input type="range" min="1.05" max="1.50" step="0.05" value="1.20" oninput="state.lineHeight=Number(this.value);broadcastState();" class="w-full mt-0.5" />
+              </label>
+              <label class="text-zinc-400 font-bold">Margem
+                <input type="range" min="4" max="18" step="1" value="6" oninput="state.marginX=Number(this.value);broadcastState();" class="w-full mt-0.5" />
+              </label>
+              <label class="text-zinc-400 font-bold">Sombra
+                <select onchange="state.textShadow=this.value;broadcastState();" class="w-full mt-0.5 px-1.5 py-1 bg-black border border-zinc-700 rounded text-[10px] text-white font-bold">
+                  <option value="soft" selected>Suave</option>
+                  <option value="strong">Forte</option>
+                  <option value="outline">Contorno</option>
+                  <option value="none">Sem</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-amber-300 font-bold">Cor do Texto:</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="state.textColor='#ffffff';broadcastState();" class="w-5 h-5 rounded-full border border-zinc-500" style="background:#ffffff" title="Branco"></button>
+                <button type="button" onclick="state.textColor='#f3f1e6';broadcastState();" class="w-5 h-5 rounded-full border border-zinc-500" style="background:#f3f1e6" title="Creme"></button>
+                <button type="button" onclick="state.textColor='#fde68a';broadcastState();" class="w-5 h-5 rounded-full border border-zinc-500" style="background:#fde68a" title="Dourado Claro"></button>
+                <button type="button" onclick="state.textColor='#e8c872';broadcastState();" class="w-5 h-5 rounded-full border border-zinc-500" style="background:#e8c872" title="Ouro DOXA"></button>
+                <button type="button" onclick="state.textColor='#dbeafe';broadcastState();" class="w-5 h-5 rounded-full border border-zinc-500" style="background:#dbeafe" title="Azul Gelo"></button>
+              </div>
+            </div>
+          </div>
         </div>
 
         <!-- FERRAMENTAS DE CULTO: BÍBLIA NBV / CRONÔMETRO / PIX (100% IGUAL AO APP!) -->
@@ -206,7 +246,16 @@
           </div>
 
           <div id="ext-bible" class="space-y-2">
-            <div class="flex gap-1">
+            <div class="grid grid-cols-12 gap-1.5">
+            <select id="bible-book-sel" onchange="onLocalBibleBookChange(this.value)" class="col-span-6 px-2 py-1.5 bg-black border border-zinc-700 rounded-xl text-[11px] text-white font-bold"></select>
+            <select id="bible-chap-sel" onchange="onLocalBibleChapChange(this.value)" class="col-span-3 px-2 py-1.5 bg-black border border-zinc-700 rounded-xl text-[11px] text-amber-300 font-bold"></select>
+            <select id="bible-verse-sel" onchange="onLocalBibleVerseChange(this.value)" class="col-span-3 px-2 py-1.5 bg-black border border-zinc-700 rounded-xl text-[11px] text-white font-bold"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="stepLocalBibleVerse(-1)" class="touch-btn py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-white text-xs font-black">◀ Versículo Ant. (←)</button>
+            <button onclick="stepLocalBibleVerse(1)" class="touch-btn py-2 rounded-xl bg-amber-500 text-black text-xs font-black">Próx. Versículo (→) ▶</button>
+          </div>
+          <div class="flex gap-1">
               <input id="bible-inp" onkeydown="if(event.key==='Enter')projectBible()" placeholder="Ex: jo 3 16  ou  sl 23 1-3" class="flex-1 px-2.5 py-1.5 bg-black border border-zinc-700 rounded-xl text-xs text-white font-bold" />
               <button onclick="projectBible()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">Projetar</button>
             </div>
@@ -268,13 +317,19 @@
     { id: "natal_ouro",      nome: "Natal (Belém)",       cat: "Natal",      preview: "linear-gradient(135deg,#071330,#1b3b75,#f5d276)" },
     { id: "natal_vermelho",  nome: "Natal (Noite de Paz)",cat: "Natal",      preview: "linear-gradient(135deg,#2b060d,#7f1d1d,#f5d276)" },
     { id: "ano_novo_fogos",  nome: "Ano Novo (Fogos)",    cat: "Ano Novo",   preview: "linear-gradient(135deg,#090914,#332508,#fbbf24)" },
-    { id: "ano_novo_luz",    nome: "Ano Novo (Novo Tempo)",cat:"Ano Novo",   preview: "linear-gradient(135deg,#120d05,#6e4e10,#fde68a)" }
+    { id: "ano_novo_luz",    nome: "Ano Novo (Novo Tempo)",cat:"Ano Novo",   preview: "linear-gradient(135deg,#120d05,#6e4e10,#fde68a)" },
+    { id: "nuvens_suaves",   nome: "Nuvens Suaves",       cat: "Clean",      preview: "linear-gradient(135deg,#0b172a,#1e3a5f,#93c5fd)" },
+    { id: "raios_luz",       nome: "Raios de Luz",        cat: "Adoração",   preview: "linear-gradient(135deg,#0f172a,#422006,#fef08a)" },
+    { id: "particulas_azuis",nome: "Partículas Azuis",    cat: "Moderno",    preview: "linear-gradient(135deg,#020617,#0c4a6e,#38bdf8)" },
+    { id: "gradiente_minimal",nome:"Gradiente Minimal",   cat: "Clean",      preview: "linear-gradient(135deg,#0f172a,#1e1b4b,#312e81)" },
+    { id: "por_do_sol",      nome: "Pôr do Sol Worship",  cat: "Adoração",   preview: "linear-gradient(135deg,#1f1024,#9a3412,#f59e0b)" }
   ];
 
   function createThemeRenderer(canvas, opts) {
     const cfg = Object.assign({ maxWidth: 854, fps: 40 }, opts || {});
     const ctx = canvas.getContext("2d", { alpha: false });
     let themeId = "ouro_liquido";
+    let speedMult = 1.0;
     let animId = null;
     let startMs = performance.now();
     let lastDrawMs = 0;
@@ -349,7 +404,7 @@
       resize();
       const w = canvas.width, h = canvas.height;
       const u = h / 540; // Unidade proporcional: garante 100% de igualdade visual entre prévia e telão!
-      const t = (now - startMs) * 0.001;
+      const t = (now - startMs) * 0.001 * speedMult;
 
       const mult = audio.explosion ? 1.85 : 1.0;
       smoothKick += ((audio.kick * mult) - smoothKick) * 0.28;
@@ -738,6 +793,95 @@
         }
         ctx.restore();
         drawDust(w, h, t, "254,249,195", 0.95 + s * 0.5, 1.1, false);
+      } else if (themeId === "nuvens_suaves") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#081426");
+        bg.addColorStop(0.55, "#153257");
+        bg.addColorStop(1, "#0b1c36");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        bokeh.forEach((b, bi) => {
+          b.x += (0.00028 + (bi % 3) * 0.0001) * speedMult;
+          if (b.x > 1.25) b.x = -0.25;
+          const rad = (0.14 + (bi % 4) * 0.05) * h * (1 + k * 0.12);
+          const g = ctx.createRadialGradient(b.x * w, b.y * h, 4, b.x * w, b.y * h, rad);
+          g.addColorStop(0, `rgba(186, 230, 253, ${0.14 + e * 0.08})`);
+          g.addColorStop(0.6, `rgba(125, 211, 252, ${0.06})`);
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(b.x * w, b.y * h, rad, 0, Math.PI * 2); ctx.fill();
+        });
+        drawDust(w, h, t, "224,242,254", 0.55, 0.45 * speedMult, false);
+
+      } else if (themeId === "raios_luz") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#070b14");
+        bg.addColorStop(0.5, "#1f1910");
+        bg.addColorStop(1, "#09080c");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const cx = w * 0.5, cy = -h * 0.12;
+        for (let i = 0; i < 7; i++) {
+          const ang = -0.58 + (i / 6) * 1.16 + Math.sin(t * 0.35 + i) * 0.07;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(ang);
+          const rg = ctx.createLinearGradient(0, 0, 0, h * 1.35);
+          rg.addColorStop(0, `rgba(254, 240, 138, ${0.32 + s * 0.2})`);
+          rg.addColorStop(0.65, `rgba(234, 179, 8, ${0.09 + k * 0.08})`);
+          rg.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = rg;
+          ctx.beginPath();
+          ctx.moveTo(-22 * u, 0); ctx.lineTo(22 * u, 0);
+          ctx.lineTo(95 * u, h * 1.35); ctx.lineTo(-95 * u, h * 1.35);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        drawDust(w, h, t, "254,249,195", 0.75 + s * 0.4, 0.55 * speedMult, false);
+
+      } else if (themeId === "particulas_azuis") {
+        const bg = ctx.createLinearGradient(0, 0, w, h);
+        bg.addColorStop(0, "#020617");
+        bg.addColorStop(0.5, "#082f49");
+        bg.addColorStop(1, "#020617");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const glow = ctx.createRadialGradient(w * 0.5, h * 0.5, 10 * u, w * 0.5, h * 0.5, Math.max(w, h) * (0.55 + k * 0.18));
+        glow.addColorStop(0, `rgba(56, 189, 248, ${0.28 + k * 0.22})`);
+        glow.addColorStop(0.6, `rgba(14, 116, 144, ${0.12 + e * 0.1})`);
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, w, h);
+        drawDust(w, h, t, "125,211,252", 1.1 + s * 0.8, 0.9 * speedMult, false);
+
+      } else if (themeId === "gradiente_minimal") {
+        const shift = Math.sin(t * 0.25) * 0.2;
+        const bg = ctx.createLinearGradient(w * (0.1 + shift), 0, w * (0.9 - shift), h);
+        bg.addColorStop(0, "#0b1120");
+        bg.addColorStop(0.48, "#1e1b4b");
+        bg.addColorStop(1, "#0f172a");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const orb = ctx.createRadialGradient(w * (0.5 + shift * 0.8), h * 0.45, 8 * u, w * 0.5, h * 0.5, Math.max(w, h) * 0.6);
+        orb.addColorStop(0, `rgba(99, 102, 241, ${0.22 + k * 0.15})`);
+        orb.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = orb;
+        ctx.fillRect(0, 0, w, h);
+
+      } else if (themeId === "por_do_sol") {
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#140b24");
+        bg.addColorStop(0.52, "#6c2420");
+        bg.addColorStop(1, "#c2611a");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+        const sun = ctx.createRadialGradient(w * 0.5, h * 0.82, 8 * u, w * 0.5, h * 0.82, Math.max(w, h) * (0.58 + k * 0.15));
+        sun.addColorStop(0, `rgba(254, 240, 138, ${0.55 + s * 0.2})`);
+        sun.addColorStop(0.45, `rgba(251, 146, 60, ${0.28 + k * 0.15})`);
+        sun.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = sun;
+        ctx.fillRect(0, 0, w, h);
+        drawDust(w, h, t, "253,230,138", 0.8 + s * 0.5, 0.65 * speedMult, false);
       }
 
       const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
@@ -753,6 +897,7 @@
       start() { if (!animId) animId = requestAnimationFrame(drawFrame); },
       stop() { if (animId) { cancelAnimationFrame(animId); animId = null; } },
       setTheme(id) { themeId = id || "ouro_liquido"; },
+      setSpeed(sp) { speedMult = Math.max(0.25, Math.min(2.5, Number(sp) || 1.0)); },
       setAudio(a) { if (a) audio = Object.assign(audio, a); }
     };
   }
@@ -771,7 +916,7 @@
 
     let state = {
       mode: "logo", themeId: "ouro_liquido",
-      bgColor: "original", bgHue: 0,
+      bgColor: "original", bgHue: 0, bgSpeed: 1.0, bgDim: 0, bgBlur: 0, textColor: "#ffffff", textShadow: "soft", lineHeight: 1.2, marginX: 6,
       customBgUrl: "", customBgType: "",
       customLogoUrl: localStorage.getItem("doxa_proj_custom_logo_v1") || "",
       hideLogoText: false, logoText: "DOXA • LOUVOR E ADORAÇÃO",
@@ -918,6 +1063,7 @@
       try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(state)); } catch(e) {}
       if (CH) CH.postMessage({ type:"STATE", payload: state });
       renderer.setTheme(state.themeId);
+      if (typeof renderer.setSpeed === "function") renderer.setSpeed(state.bgSpeed || 1.0);
       const bgFilter = (state.bgColor === "custom")
         ? `hue-rotate(${Number(state.bgHue) || 0}deg) saturate(1.3)`
         : (BG_COLOR_FILTERS[state.bgColor] || "none");
@@ -966,6 +1112,7 @@
           else txtEl.innerHTML = (top?`<span class="ms-top">${esc(top)}</span>`:"") + `<span class="ms-hero">${esc(hero)}</span>`;
         } else {
           txtEl.textContent = clean;
+          txtEl.style.color = state.textColor || "#ffffff";
         }
         refEl.textContent = state.ref || "";
         refEl.classList.toggle("hidden", !state.ref);
@@ -1185,7 +1332,7 @@
               const v = (p[3]||"0:0:0").split(":");
               pushAudio(Math.min(1,(parseFloat(v[0])||0)*audioSens), Math.min(1,(parseFloat(v[1])||0)*audioSens), Math.min(1,(parseFloat(v[2])||0)*audioSens));
             } else if (p[0]==="EXTSTATE" && p[1]==="DOXA_PLAYLIST" && p[2]==="PROJ_CMD" && p[3]) {
-              const parts = p[3].trim().split(":");
+              const parts = decodeURIComponent(p[3] || "").trim().split(":");
               if (parts[0] && parts[0] !== lastRemoteCmdTs) {
                 lastRemoteCmdTs = parts[0];
                 const act = (parts[1]||"").toUpperCase(), arg = parts.slice(2).join(":");
@@ -1196,6 +1343,7 @@
                 else if (act==="EXPLOSION") toggleExplosion();
                 else if (act==="REAPER_LYRICS") toggleReaperLyrics();
                 else if (act==="THEME" && arg) selectTheme(arg);
+                else if (act==="BIBLE" && arg) { const sp = arg.split("|||"); state.mode="bible"; state.ref=sp[0]||""; state.text=sp[1]||sp[0]||""; state.nextText=""; broadcastState(); }
               }
             }
           });
@@ -1310,12 +1458,86 @@
     }
 
     // BÍBLIA COMPLETA NBV (carrega automaticamente pt_nbv.json da pasta reaper_www_root!)
+    
+    let curBibleBookIdx = 42, curBibleChapIdx = 2, curBibleVerseIdx = 15; // João 3:16
+
+    function populateLocalBibleSelectors() {
+      if (!Array.isArray(fullBible) || !fullBible.length) return;
+      const bSel = document.getElementById("bible-book-sel");
+      const cSel = document.getElementById("bible-chap-sel");
+      const vSel = document.getElementById("bible-verse-sel");
+      if (!bSel || !cSel || !vSel) return;
+      if (bSel.options.length !== fullBible.length) {
+        bSel.innerHTML = fullBible.map((b, i) => `<option value="${i}">${b.name}</option>`).join("");
+      }
+      curBibleBookIdx = Math.max(0, Math.min(fullBible.length - 1, curBibleBookIdx));
+      bSel.value = curBibleBookIdx;
+      const book = fullBible[curBibleBookIdx];
+      cSel.innerHTML = (book.chapters || []).map((_, ci) => `<option value="${ci}">Cap. ${ci + 1}</option>`).join("");
+      curBibleChapIdx = Math.max(0, Math.min((book.chapters || []).length - 1, curBibleChapIdx));
+      cSel.value = curBibleChapIdx;
+      const verses = (book.chapters && book.chapters[curBibleChapIdx]) || [];
+      vSel.innerHTML = verses.map((_, vi) => `<option value="${vi}">v.${vi + 1}</option>`).join("");
+      curBibleVerseIdx = Math.max(0, Math.min(verses.length - 1, curBibleVerseIdx));
+      vSel.value = curBibleVerseIdx;
+    }
+
+    function projectCurrentLocalBibleVerse() {
+      if (!Array.isArray(fullBible) || !fullBible[curBibleBookIdx]) return;
+      const book = fullBible[curBibleBookIdx];
+      const verses = (book.chapters && book.chapters[curBibleChapIdx]) || [];
+      const txt = verses[curBibleVerseIdx];
+      if (!txt) return;
+      const ref = `${book.name} ${curBibleChapIdx + 1}:${curBibleVerseIdx + 1}`;
+      const out = document.getElementById("bible-preview");
+      if (out) out.innerHTML = `<strong class="text-amber-300">${ref}:</strong> ${txt}`;
+      state.mode = "bible"; state.text = txt; state.ref = ref; state.nextText = "";
+      broadcastState();
+    }
+
+    function onLocalBibleBookChange(v) { curBibleBookIdx = parseInt(v,10)||0; curBibleChapIdx = 0; curBibleVerseIdx = 0; populateLocalBibleSelectors(); projectCurrentLocalBibleVerse(); }
+    function onLocalBibleChapChange(v) { curBibleChapIdx = parseInt(v,10)||0; curBibleVerseIdx = 0; populateLocalBibleSelectors(); projectCurrentLocalBibleVerse(); }
+    function onLocalBibleVerseChange(v) { curBibleVerseIdx = parseInt(v,10)||0; projectCurrentLocalBibleVerse(); }
+
+    function stepLocalBibleVerse(delta) {
+      if (!Array.isArray(fullBible) || !fullBible.length) return;
+      let b = fullBible[curBibleBookIdx];
+      let verses = (b && b.chapters && b.chapters[curBibleChapIdx]) || [];
+      let nv = curBibleVerseIdx + delta;
+      if (nv < 0) {
+        if (curBibleChapIdx > 0) {
+          curBibleChapIdx--;
+          verses = b.chapters[curBibleChapIdx] || [];
+          nv = Math.max(0, verses.length - 1);
+        } else if (curBibleBookIdx > 0) {
+          curBibleBookIdx--;
+          b = fullBible[curBibleBookIdx];
+          curBibleChapIdx = Math.max(0, (b.chapters || []).length - 1);
+          verses = b.chapters[curBibleChapIdx] || [];
+          nv = Math.max(0, verses.length - 1);
+        } else { nv = 0; }
+      } else if (nv >= verses.length) {
+        if (curBibleChapIdx < (b.chapters || []).length - 1) {
+          curBibleChapIdx++;
+          nv = 0;
+        } else if (curBibleBookIdx < fullBible.length - 1) {
+          curBibleBookIdx++;
+          curBibleChapIdx = 0;
+          nv = 0;
+        } else { nv = Math.max(0, verses.length - 1); }
+      }
+      curBibleVerseIdx = nv;
+      populateLocalBibleSelectors();
+      projectCurrentLocalBibleVerse();
+    }
+
     async function initLocalBible() {
       try {
         const res = await fetch("./pt_nbv.json");
         if (res.ok) {
           fullBible = await res.json();
           document.getElementById("bible-status").textContent = `✓ Bíblia NBV completa (${fullBible.length} livros)`;
+          populateLocalBibleSelectors();
           document.getElementById("bible-preview").textContent = "Digite qualquer referência (ex: jo 3 16 ou sl 23 1-3) e aperte Enter.";
           return;
         }
@@ -1369,7 +1591,7 @@
           const verses = book.chapters[cap - 1];
           const sl = [];
           for (let v = v1; v <= Math.min(v2, verses.length); v++) if (verses[v - 1]) sl.push(verses[v - 1]);
-          if (sl.length) { txt = sl.join(" "); ref = `${book.name} ${cap}:${v1}${v2 > v1 ? "-" + v2 : ""}`; }
+          if (sl.length) { curBibleBookIdx = fullBible.indexOf(book); curBibleChapIdx = cap - 1; curBibleVerseIdx = v1 - 1; populateLocalBibleSelectors(); txt = sl.join(" "); ref = `${book.name} ${cap}:${v1}${v2 > v1 ? "-" + v2 : ""}`; }
         }
       }
       if (!txt && QUICK_VERSES[`${bk} ${cap} ${v1}`]) {
@@ -1433,8 +1655,8 @@
     document.addEventListener("keydown", e => {
       const tag = (e.target && e.target.tagName || "").toLowerCase();
       if (tag==="input"||tag==="textarea"||tag==="select") return;
-      if (e.code==="Space"||e.key==="ArrowRight") { e.preventDefault(); stepSlide(1); }
-      else if (e.key==="ArrowLeft") { e.preventDefault(); stepSlide(-1); }
+      if (e.code==="Space"||e.key==="ArrowRight") { e.preventDefault(); if (state.mode==="bible") stepLocalBibleVerse(1); else stepSlide(1); }
+      else if (e.key==="ArrowLeft") { e.preventDefault(); if (state.mode==="bible") stepLocalBibleVerse(-1); else stepSlide(-1); }
       else if (e.key==="s"||e.key==="S") { e.preventDefault(); toggleLogo(); }
       else if (e.key==="b"||e.key==="B") { e.preventDefault(); toggleBlack(); }
     });

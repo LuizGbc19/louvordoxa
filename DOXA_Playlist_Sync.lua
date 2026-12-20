@@ -1,4 +1,4 @@
--- DOXA_Playlist_Sync.lua (v3.8)
+-- DOXA_Playlist_Sync.lua (v3.9)
 -- 1. Aplica automaticamente o padrao DOXA em cada aba aberta:
 --    * R (+1.0): Guia, Metronome, Vozes (Vocals / Background Vocals) e Piano
 --    * L (-1.0): Demais instrumentos (Bateria, Baixo, Violao, Guitarra, Keys, Continuous Pad, Strings...)
@@ -162,6 +162,59 @@ local function read_text_file(path)
   return content
 end
 
+local function norm_chord_match(s)
+  local r = (s or ""):lower()
+  r = r:gsub("^%s*vs_doxa_", "")
+  r = r:gsub("^%s*%d+[%s%-_%.%)]*", "")
+  r = r:gsub("%.[rR][pP][pP]$", "")
+  r = r:gsub("%.[tT][xX][tT]$", "")
+  r = r:gsub("%s*%([a-g][#b]?m?[^%)]*%)%s*$", "")
+  r = r:gsub("%s*%([^%)]*bpm[^%)]*%)%s*$", "")
+  r = r:gsub("[^a-z0-9]+", " ")
+  r = r:gsub("^%s+", ""):gsub("%s+$", "")
+  return r
+end
+
+local function scan_folder_for_chord_txt(folder_path, target_variants)
+  if not folder_path or folder_path == "" then return nil end
+  local sep = folder_path:find("\\") and "\\" or "/"
+  local best_file = nil
+  local best_score = 0
+  local idx = 0
+  while true do
+    local fn = reaper.EnumerateFiles(folder_path, idx)
+    if not fn then break end
+    if fn:lower():match("%.txt$") and not fn:lower():find("holyrics") then
+      local fn_norm = norm_chord_match(fn)
+      if fn_norm ~= "" then
+        for _, tv in ipairs(target_variants) do
+          if tv ~= "" then
+            local sc = 0
+            if fn_norm == tv then
+              sc = 100
+            elseif #fn_norm >= 4 and #tv >= 4 then
+              if tv:find(fn_norm, 1, true) or fn_norm:find(tv, 1, true) then
+                local minl = math.min(#fn_norm, #tv)
+                local maxl = math.max(#fn_norm, #tv)
+                if (minl / maxl) >= 0.45 then
+                  sc = math.floor(55 + (minl / maxl) * 35)
+                end
+              end
+            end
+            if sc > best_score then
+              best_score = sc
+              best_file = folder_path .. sep .. fn
+            end
+          end
+        end
+      end
+    end
+    idx = idx + 1
+  end
+  if best_file then return read_text_file(best_file) end
+  return nil
+end
+
 local function find_and_publish_chord_txt(projfn)
   if not projfn or projfn == "" then
     reaper.SetExtState("DOXA_PLAYLIST", "CHORD_TXT", "", false)
@@ -173,18 +226,43 @@ local function find_and_publish_chord_txt(projfn)
   local base = (projfn:match("([^\\/]+)$") or ""):gsub("%.[rR][pP][pP]$", "")
   local parent_dir = dir:match("^(.*)[\\/][^\\/]+$") or ""
   local clean_base = base:gsub("^VS_DOXA_", ""):gsub("^%d+[%s%-_%.]+", "")
+  local no_key = clean_base:gsub("%s*%([A-Ga-g][#b]?m?[^%)]*%)%s*$", ""):gsub("%s+$", "")
 
+  -- Gera variantes de busca: nome completo, lado esquerdo do hifen e lado direito (ex: "Get Worship - Maravilhoso" -> "Maravilhoso")
+  local variants = {}
+  local function add_var(v)
+    local nv = norm_chord_match(v)
+    if nv ~= "" then
+      for _, ex in ipairs(variants) do if ex == nv then return end end
+      table.insert(variants, nv)
+    end
+  end
+  add_var(no_key)
+  local part_a, part_b = no_key:match("^(.-)%s+%-%s+(.+)$")
+  if part_b then add_var(part_b) end
+  if part_a then add_var(part_a) end
+
+  local folder_names = { "Cifras", "CIFRAS", "CIFRA", "Cifra", "cifras", "cifra" }
   local candidates = {
     dir .. sep .. base .. ".txt",
     dir .. sep .. clean_base .. ".txt",
+    dir .. sep .. no_key .. ".txt",
     dir .. sep .. "cifra.txt",
-    dir .. sep .. "Cifra.txt",
-    dir .. sep .. "Cifras" .. sep .. base .. ".txt",
-    dir .. sep .. "Cifras" .. sep .. clean_base .. ".txt"
+    dir .. sep .. "Cifra.txt"
   }
-  if parent_dir ~= "" then
-    table.insert(candidates, parent_dir .. sep .. "Cifras" .. sep .. base .. ".txt")
-    table.insert(candidates, parent_dir .. sep .. "Cifras" .. sep .. clean_base .. ".txt")
+  for _, fn in ipairs(folder_names) do
+    table.insert(candidates, dir .. sep .. fn .. sep .. base .. ".txt")
+    table.insert(candidates, dir .. sep .. fn .. sep .. clean_base .. ".txt")
+    table.insert(candidates, dir .. sep .. fn .. sep .. no_key .. ".txt")
+    if part_b then table.insert(candidates, dir .. sep .. fn .. sep .. part_b .. ".txt") end
+    if part_a then table.insert(candidates, dir .. sep .. fn .. sep .. part_a .. ".txt") end
+    if parent_dir ~= "" then
+      table.insert(candidates, parent_dir .. sep .. fn .. sep .. base .. ".txt")
+      table.insert(candidates, parent_dir .. sep .. fn .. sep .. clean_base .. ".txt")
+      table.insert(candidates, parent_dir .. sep .. fn .. sep .. no_key .. ".txt")
+      if part_b then table.insert(candidates, parent_dir .. sep .. fn .. sep .. part_b .. ".txt") end
+      if part_a then table.insert(candidates, parent_dir .. sep .. fn .. sep .. part_a .. ".txt") end
+    end
   end
 
   local txt = nil
@@ -193,8 +271,21 @@ local function find_and_publish_chord_txt(projfn)
     if txt then break end
   end
 
+  -- Busca inteligente (varre arquivos .txt nas pastas Cifras / CIFRA / pasta do projeto)
+  if not txt then
+    local search_dirs = {}
+    for _, fn in ipairs(folder_names) do
+      table.insert(search_dirs, dir .. sep .. fn)
+      if parent_dir ~= "" then table.insert(search_dirs, parent_dir .. sep .. fn) end
+    end
+    table.insert(search_dirs, dir)
+    for _, sd in ipairs(search_dirs) do
+      txt = scan_folder_for_chord_txt(sd, variants)
+      if txt then break end
+    end
+  end
+
   if txt then
-    -- Limita a 32KB e codifica quebras de linha/tabs para o protocolo web do REAPER
     if #txt > 32000 then txt = txt:sub(1, 32000) end
     local enc = txt:gsub("\r\n", "\n"):gsub("\r", "\n"):gsub("\t", "    "):gsub("\n", "\\n")
     reaper.SetExtState("DOXA_PLAYLIST", "CHORD_TXT", enc, false)
