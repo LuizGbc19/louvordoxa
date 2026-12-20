@@ -38,7 +38,7 @@ function loadDoxaRouterPrefs() {
     if (Array.isArray(savedList) && savedList.length > 0) doxaRouterPresets = savedList;
     const savedActive = localStorage.getItem("doxa_reaper_remote_url") || "http://127.0.0.1:8080";
     doxaActiveRouterUrl = savedActive.replace(/\/+$/, "").replace(/\/doxa_.*$/i, "");
-    androidCastRoom = localStorage.getItem("doxa_android_cast_room") || ("DOXA-" + Math.floor(1000 + Math.random() * 9000));
+    androidCastRoom = (localStorage.getItem("doxa_android_cast_room") || String(Math.floor(1000 + Math.random() * 9000))).replace(/[^0-9A-Z]/gi, "").replace(/^DOXA/i, "") || String(Math.floor(1000 + Math.random() * 9000));
     localStorage.setItem("doxa_android_cast_room", androidCastRoom);
   } catch (e) {}
 }
@@ -129,6 +129,7 @@ function switchPaineisSubTab(sub) {
   }
   if (sub === "android") {
     renderAndroidCastPanel();
+    broadcastAndroidCastState();
   }
 }
 
@@ -159,63 +160,32 @@ function buildPanelCardHtml(item) {
 }
 
 // ============================================================================
-// DOXA CÉLULA CAST — PROJEÇÃO ANDROID -> SMART TV VIA WEBRTC P2P (SEM NOTEBOOK)
+// DOXA CÉLULA CAST v2 — PROJEÇÃO ANDROID -> SMART TV VIA HTTPS (SEM WEBRTC!)
 // ============================================================================
-function ensurePeerJsLoaded(cb) {
-  if (typeof window.Peer !== "undefined") { cb(); return; }
-  const sc = document.createElement("script");
-  sc.src = "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js";
-  sc.onload = cb;
-  sc.onerror = () => {
-    const st = document.getElementById("android-cast-status");
-    if (st) st.textContent = "⚠️ Sem internet para pareamento P2P (use Modo Espelhamento abaixo)";
-  };
-  document.head.appendChild(sc);
+let androidCastSending = false;
+
+function getAndroidCastTopic() {
+  const clean = String(androidCastRoom || "1000").replace(/[^A-Z0-9]/gi, "").replace(/^DOXA/i, "").toLowerCase();
+  return "doxa_celula_cast_v2_" + (clean || "1000");
 }
 
 function getAndroidCastTvUrl() {
   const base = window.location.origin + window.location.pathname.replace(/index\.html$/i, "");
-  return `${base.replace(/\/+$/, "")}/telao.html?sala=${encodeURIComponent(androidCastRoom)}`;
+  return `${base.replace(/\/+$/, "")}/telao.html?s=${encodeURIComponent(androidCastRoom)}`;
+}
+
+function getAndroidCastShortTvUrl() {
+  const base = window.location.origin + window.location.pathname.replace(/index\.html$/i, "");
+  return `${base.replace(/\/+$/, "")}/tv.html`;
 }
 
 function startAndroidCastRoom(regenerate = false) {
   if (regenerate) {
-    androidCastRoom = "DOXA-" + Math.floor(1000 + Math.random() * 9000);
+    androidCastRoom = String(Math.floor(1000 + Math.random() * 9000));
     try { localStorage.setItem("doxa_android_cast_room", androidCastRoom); } catch (e) {}
   }
-  const st = document.getElementById("android-cast-status");
-  if (st) st.textContent = `⏳ Abrindo sala ${androidCastRoom}...`;
-
-  ensurePeerJsLoaded(() => {
-    try { if (androidCastPeer) androidCastPeer.destroy(); } catch (e) {}
-    androidCastConns = [];
-    const peerId = "doxa-cast-" + androidCastRoom.toLowerCase();
-    androidCastPeer = new window.Peer(peerId);
-
-    androidCastPeer.on("open", () => {
-      if (st) st.textContent = `📡 Sala ${androidCastRoom} aberta! Aguardando TV conectar...`;
-      renderAndroidCastPanel();
-    });
-
-    androidCastPeer.on("connection", (conn) => {
-      androidCastConns.push(conn);
-      conn.on("open", () => {
-        if (st) st.textContent = `✓ TV conectada na sala ${androidCastRoom} (${androidCastConns.length} tela)!`;
-        conn.send({ type: "STATE", payload: androidCastState });
-      });
-      conn.on("data", (msg) => {
-        if (msg && msg.type === "REQUEST_STATE") conn.send({ type: "STATE", payload: androidCastState });
-      });
-      conn.on("close", () => {
-        androidCastConns = androidCastConns.filter(c => c !== conn);
-        if (st) st.textContent = androidCastConns.length ? `✓ ${androidCastConns.length} tela conectada` : `📡 Sala ${androidCastRoom} aberta (aguardando TV)`;
-      });
-    });
-
-    androidCastPeer.on("error", (err) => {
-      if (st) st.textContent = `⚠️ Pareamento: ${err.type || "verifique internet roteada"} (ou gere nova sala)`;
-    });
-  });
+  renderAndroidCastPanel();
+  broadcastAndroidCastState();
 }
 
 function broadcastAndroidCastState() {
@@ -227,9 +197,7 @@ function broadcastAndroidCastState() {
       ch.close();
     }
   } catch (e) {}
-  androidCastConns.forEach(c => {
-    try { if (c.open) c.send({ type: "STATE", payload: androidCastState }); } catch (e) {}
-  });
+
   const pv = document.getElementById("android-cast-live-preview");
   if (pv) {
     if (androidCastState.mode === "black") pv.textContent = "[ TELA PRETA ]";
@@ -238,6 +206,23 @@ function broadcastAndroidCastState() {
     else if (androidCastState.mode === "bible") pv.textContent = `${androidCastState.ref}\n${androidCastState.text}`;
     else pv.textContent = androidCastState.text || "—";
   }
+
+  const st = document.getElementById("android-cast-status");
+  if (st) st.textContent = `⏳ Enviando para Sala ${androidCastRoom}...`;
+
+  const topic = getAndroidCastTopic();
+  const packet = JSON.stringify({ type: "STATE", ts: Date.now(), payload: androidCastState });
+
+  fetch("https://ntfy.sh/" + topic, {
+    method: "POST",
+    body: packet
+  }).then(r => {
+    if (st) st.textContent = r.ok
+      ? `✓ No ar na Sala ${androidCastRoom}! (Abra ${getAndroidCastShortTvUrl()} na TV e digite ${androidCastRoom})`
+      : `⚠️ Falha temporária (${r.status}). Toque em "Reenviar".`;
+  }).catch(() => {
+    if (st) st.textContent = `⚠️ Sem internet para enviar à TV (verifique dados móveis roteados).`;
+  });
 }
 
 function stripChordsFromTxtForCast(rawTxt) {
@@ -613,7 +598,7 @@ function ensurePaineisDomAndNav() {
               <span id="android-cast-room-code" class="px-2.5 py-1 rounded-xl bg-black border border-amber-500/40 font-mono text-xs font-black text-amber-300">—</span>
             </div>
             <p id="android-cast-status" class="text-xs text-amber-200 bg-black border border-slate-800 rounded-xl px-3 py-2">
-              Toque em "Abrir Sala" abaixo e abra o link (ou QR Code) no navegador da Smart TV conectada ao Wi-Fi roteado do seu celular.
+              Sala pronta automaticamente! Na Smart TV, acesse /tv.html e digite os 4 números acima — ou leia o QR Code abaixo.
             </p>
             <div class="flex items-center gap-3 bg-black border border-slate-800 rounded-xl p-3">
               <img id="android-cast-qr" class="w-24 h-24 rounded-lg bg-white p-1 shrink-0" alt="QR Code TV" />
@@ -621,7 +606,7 @@ function ensurePaineisDomAndNav() {
                 <span class="text-[10px] font-bold uppercase text-slate-400 block">Endereço para abrir na Smart TV:</span>
                 <div id="android-cast-tv-url" class="text-[10px] font-mono text-amber-300 break-all"></div>
                 <div class="flex flex-wrap gap-1.5 pt-1">
-                  <button type="button" onclick="startAndroidCastRoom(false)" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-black">📡 Abrir Sala</button>
+                  <button type="button" onclick="startAndroidCastRoom(false)" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-black text-xs font-black">📡 Reenviar</button>
                   <button type="button" onclick="startAndroidCastRoom(true)" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-[11px] font-bold">↻ Nova</button>
                   <button type="button" onclick="navigator.clipboard.writeText(getAndroidCastTvUrl());this.textContent='✓';" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-amber-300 text-[11px] font-bold">Copiar</button>
                 </div>

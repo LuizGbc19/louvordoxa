@@ -674,38 +674,11 @@ function ensureCleanTopStageBar() {
         <button type="button" onclick="stepStageSong(-1)" class="w-8 h-8 rounded-xl bg-black border border-slate-700 text-white font-black" title="Música Anterior">▲</button>
         <button type="button" onclick="stepStageSong(1)" class="w-8 h-8 rounded-xl bg-black border border-slate-700 text-white font-black" title="Próxima Música">▼</button>
         <button type="button" onclick="toggleStageOledFullscreen()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-black font-black">⛶ Tela Cheia</button>
-        <button type="button" onclick="document.getElementById('doxa-clean-stage-cfg').classList.toggle('hidden')" class="px-2.5 py-1.5 rounded-xl bg-black border border-slate-700 text-slate-300 font-bold" title="MIDI USB e Sincronizar Palco">⚙️</button>
+        <button type="button" onclick="if(typeof switchTab==='function') switchTab('paineis');" class="px-2.5 py-1.5 rounded-xl bg-black border border-slate-700 text-amber-300 font-bold" title="Abrir MIDI USB e Sincronizar Palco na aba Painéis">🎛️ Painéis</button>
       </div>
     </div>
 
-    <!-- POPOVER COMPACTO DE CONFIGURAÇÕES (MIDI USB + SYNC PALCO) -->
-    <div id="doxa-clean-stage-cfg" class="hidden pt-2 border-t border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-3 text-[11px]">
-      <div class="bg-black border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="font-black uppercase text-amber-300">🔌 MIDI USB / Pedal</span>
-          <button type="button" onclick="connectUsbMidiController()" class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">Conectar</button>
-        </div>
-        <div class="grid grid-cols-4 gap-1">
-          <button type="button" onclick="startMidiLearnFor('nextSong')" class="p-1 rounded bg-slate-900 border border-slate-700 text-center text-white font-bold">Próx.</button>
-          <button type="button" onclick="startMidiLearnFor('prevSong')" class="p-1 rounded bg-slate-900 border border-slate-700 text-center text-white font-bold">Ant.</button>
-          <button type="button" onclick="startMidiLearnFor('toggleScroll')" class="p-1 rounded bg-slate-900 border border-slate-700 text-center text-white font-bold">Scroll</button>
-          <button type="button" onclick="startMidiLearnFor('togglePad')" class="p-1 rounded bg-slate-900 border border-slate-700 text-center text-white font-bold">Pad</button>
-        </div>
-      </div>
-      <div class="bg-black border border-slate-800 rounded-xl p-2.5 space-y-1.5">
-        <div class="flex items-center justify-between">
-          <span class="font-black uppercase text-amber-300">📡 Sincronizar Palco (Líder → Banda)</span>
-        </div>
-        <div class="flex gap-1.5">
-          <select onchange="document.getElementById('stage-sync-role-select').value=this.value;saveStageSyncConfig();" class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white font-bold">
-            <option value="OFF">Off</option>
-            <option value="LEADER">Líder (Envia)</option>
-            <option value="BAND">Banda (Recebe)</option>
-          </select>
-          <input type="text" placeholder="http://IP-REAPER:8080" onchange="document.getElementById('stage-sync-url-input').value=this.value;saveStageSyncConfig();" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-white" />
-        </div>
-      </div>
-    </div>`;
+    `;
 
   const palcoContent = document.getElementById("palco-content");
   if (palcoContent) palcoContent.insertAdjacentElement("beforebegin", bar);
@@ -752,8 +725,7 @@ toggleStageAutoScroll = function () {
 const _prevToggleMetroClean = toggleStageMetronome;
 toggleStageMetronome = function () {
   const inp = document.getElementById("clean-metro-bpm");
-  const origInp = document.getElementById("stage-metro-bpm");
-  if (inp && origInp) origInp.value = inp.value;
+  if (inp && typeof changeStageMetroBpm === "function") changeStageMetroBpm(inp.value);
   _prevToggleMetroClean();
   const l = document.getElementById("clean-lbl-metro");
   if (l) l.textContent = stageMetroTimer ? "Click: ON" : "Click";

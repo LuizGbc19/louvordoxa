@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA" />
   <title>DOXA — Equipe de Louvor e Adoração</title>
-  <link rel="manifest" href="./manifest.json?v=6.7.0" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=6.7.0" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=6.7.0" />
+  <link rel="manifest" href="./manifest.json?v=6.8.1" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=6.8.1" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=6.8.1" />
   <script>
     window.__DOXA_ICON_PNG__ = "./Logo.png";
     window.__doxaWaitingSw = null;
@@ -20,6 +20,20 @@
       } else {
         window.location.reload();
       }
+    };
+    window.DOXA_APP_VERSION = "6.8.1";
+    window.forceClearPwaCacheAndReload = async function() {
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(r => r.unregister()));
+        }
+      } catch (e) {}
+      window.location.reload(true);
     };
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function() {
@@ -51,7 +65,7 @@
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="./css/theme.css?v=6.7.0" />
+  <link rel="stylesheet" href="./css/theme.css?v=6.8.1" />
 </head>
 <body class="min-h-screen flex flex-col relative">
 
@@ -59,7 +73,7 @@
   <div id="pwa-update-banner" class="hidden fixed top-0 left-0 right-0 z-[100] bg-black border-b-2 border-amber-400 px-4 py-2.5 items-center justify-between gap-3 shadow-2xl">
     <div class="flex items-center gap-2 text-xs font-extrabold text-amber-300">
       <i class="fa-solid fa-sparkles"></i>
-      <span>Nova versão do DOXA (v6.7.0) disponível!</span>
+      <span>Nova versão do DOXA (v6.8.1) disponível!</span>
     </div>
     <button type="button" onclick="applyPwaUpdateNow()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black uppercase">Atualizar Agora</button>
   </div>
@@ -103,7 +117,7 @@
         <div class="flex flex-wrap items-center justify-center gap-2.5 text-[11px] text-zinc-500 pt-1">
           <button onclick="enterApplication('repertorios')" class="hover:text-zinc-300">Próximo Culto</button><span>•</span>
           <button onclick="enterApplication('palco')" class="hover:text-zinc-300">Modo Palco</button><span>•</span>
-          <button onclick="enterApplication('vs')" class="text-purple-400 font-semibold">VS / Estudo</button><span>•</span>
+          <button onclick="enterApplication('vs')" class="text-purple-400 font-semibold">DOXA VS</button><span>•</span>
           <button onclick="enterApplication('paineis')" class="text-amber-300 font-semibold">Painéis</button><span>•</span>
           <button onclick="enterApplication('biblia')" class="text-amber-300 font-semibold">Bíblia NBV</button><span>•</span>
           <button onclick="enterApplication('fundos')" class="text-amber-300 font-semibold">Fundos</button><span>•</span>
@@ -112,7 +126,7 @@
         </div>
       </div>
     </div>
-    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v6.7.0</div>
+    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v6.8.1</div>
   </div>
 
   <!-- MENU LATERAL (☰) -->
@@ -122,7 +136,7 @@
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-black border border-zinc-700 flex items-center justify-center text-white font-black">DX</div>
-          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">Menu v3.2</span></div>
+          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">DOXA v6.8.1</span></div>
         </div>
         <button onclick="closeSideDrawer()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -140,8 +154,8 @@
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-900/60 text-cyan-200 font-bold">Novo</span>
         </button>
         <button onclick="switchTabFromDrawer('vs')" id="drawer-tab-vs" class="w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800">
-          <span class="flex items-center gap-3"><i class="fa-solid fa-sliders w-5 text-center text-purple-400"></i><span>VS / Mixer L-R</span></span>
-          <span id="drawer-badge-vs" class="text-[11px] px-2 py-0.5 rounded-full bg-purple-900/60 text-purple-200 font-bold">3.2</span>
+          <span class="flex items-center gap-3"><i class="fa-solid fa-sliders w-5 text-center text-purple-400"></i><span>DOXA VS</span></span>
+          <span id="drawer-badge-vs" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-black">LIVE</span>
         </button>
         <button onclick="switchTabFromDrawer('pedidos')" id="drawer-tab-pedidos" class="w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800">
           <span class="flex items-center gap-3"><i class="fa-solid fa-inbox w-5 text-center text-pink-400"></i><span>Pedidos (Formulário)</span></span>
@@ -154,6 +168,10 @@
           <button onclick="closeSideDrawer(); openOfflineManagerModal();" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-bold text-teal-300 hover:bg-slate-800 flex items-center justify-between">
             <span class="flex items-center gap-3"><i class="fa-solid fa-cloud-arrow-down w-5 text-center"></i><span>Memória Offline</span></span>
             <span id="drawer-offline-count" class="text-[10px] px-2 py-0.5 rounded-full bg-teal-900/60 text-teal-200">Ativo</span>
+          </button>
+          <button onclick="forceClearPwaCacheAndReload()" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-bold text-amber-300 hover:bg-slate-800 flex items-center justify-between">
+            <span class="flex items-center gap-3"><i class="fa-solid fa-arrows-rotate w-5 text-center"></i><span>Atualizar App (v6.8.1)</span></span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Cache</span>
           </button>
           <button onclick="closeSideDrawer(); showLandingScreen();" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-slate-400 hover:bg-slate-800 flex items-center gap-3">
             <i class="fa-solid fa-house w-5 text-center"></i><span>Tela Inicial</span>
@@ -188,14 +206,18 @@
           <span id="status-badge" class="text-[10px] text-emerald-400 font-medium block truncate">Carregando...</span>
         </div>
       </div>
-      <nav class="hidden 2xl:flex items-center gap-1 bg-slate-800/90 p-1 rounded-xl border border-slate-700/70">
-        <button onclick="switchTab('musicas')" id="tab-musicas" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 bg-indigo-600 text-white shadow"><i class="fa-solid fa-music"></i><span>Músicas</span><span id="badge-total-musicas" class="text-xs px-1.5 py-0.5 rounded-full bg-indigo-800">0</span></button>
-        <button onclick="switchTab('repertorios')" id="tab-repertorios" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-calendar-days"></i><span>Repertórios</span><span id="badge-total-repertorios" class="text-xs px-1.5 py-0.5 rounded-full bg-slate-700">0</span></button>
-        <button onclick="switchTab('midi')" id="tab-midi" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-wand-magic-sparkles text-cyan-400"></i><span>MIDI & Holyrics</span></button>
-        <button onclick="switchTab('vs')" id="tab-vs" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-sliders"></i><span>VS / Mixer</span><span id="badge-total-vs" class="text-xs px-1.5 py-0.5 rounded-full bg-purple-900/60 text-purple-200">3.2</span></button>
-        <button onclick="switchTab('pedidos')" id="tab-pedidos" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-inbox"></i><span>Pedidos</span></button>
-        <button onclick="switchTab('relatorios')" id="tab-relatorios" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white"><i class="fa-solid fa-chart-pie"></i><span>Relatórios</span></button>
-      </nav>
+      <div id="header-verse-box" class="hidden lg:flex flex-1 min-w-0 max-w-3xl mx-3 items-center justify-between gap-2.5 px-3.5 py-1.5 rounded-xl bg-black/80 border border-amber-500/30 shadow-inner">
+        <button type="button" onclick="if(typeof switchTab==='function') switchTab('biblia');" class="min-w-0 flex-1 text-left group" title="Abrir na Bíblia NBV">
+          <div class="flex items-center gap-2 min-w-0">
+            <i class="fa-solid fa-book-bible text-amber-400 text-xs shrink-0"></i>
+            <span id="header-verse-text" class="text-xs text-slate-200 group-hover:text-white truncate font-medium italic">“Tudo o que tem vida louve o Senhor! Aleluia!”</span>
+            <span id="header-verse-ref" class="text-[11px] font-black text-amber-300 shrink-0">— Salmos 150:6</span>
+          </div>
+        </button>
+        <button type="button" onclick="window.drawRandomHeaderVerse()" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-amber-500 hover:text-black border border-slate-700 text-amber-300 flex items-center justify-center shrink-0 transition" title="Sortear outro versículo da Bíblia NBV">
+          <i class="fa-solid fa-shuffle text-[11px]"></i>
+        </button>
+      </div>
       <div class="flex items-center gap-1.5 shrink-0">
         <button onclick="openOfflineManagerModal()" class="px-2.5 py-2 rounded-xl bg-teal-500/15 border border-teal-500/30 text-teal-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-cloud-arrow-down"></i><span class="hidden sm:inline">Offline</span></button>
         <button onclick="handleAdminButtonClick()" id="btn-admin-lock" class="px-2.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5"><i class="fa-solid fa-lock text-amber-400" id="admin-lock-icon"></i><span id="admin-lock-label" class="hidden sm:inline">Admin</span></button>
@@ -702,64 +724,7 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"><h3 class="text-xs font-bold uppercase text-emerald-400">Por Categoria</h3><div id="report-tags" class="space-y-2 max-h-80 overflow-y-auto custom-scroll"></div></div>
       </div>
     </section>
-<!-- BOTÃO FLUTUANTE RETRÁTIL DE PALCO (APARECE E DESAPARECE NO CELULAR E NOTEBOOK) -->
-    <div id="stage-pro-toolbar" class="hidden" style="display:none !important;">
-      <!-- PAINEL EXPANDIDO (OCULTO POR PADRÃO PARA NÃO OCUPAR ESPAÇO NA TELA) -->
-      <div id="stage-fab-panel" class="hidden bg-zinc-950/95 border border-emerald-500/50 rounded-2xl p-3.5 shadow-2xl backdrop-blur-md w-72 sm:w-80 space-y-3 text-xs">
-        <div class="flex items-center justify-between border-b border-zinc-800 pb-2">
-          <span class="font-extrabold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-            <i class="fa-solid fa-sliders"></i><span>Controles de Palco</span>
-          </span>
-          <button type="button" onclick="toggleStageFabMenu(false)" class="w-6 h-6 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white flex items-center justify-center">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="toggleStageOledFullscreen(); toggleStageFabMenu(false);" id="btn-stage-oled" class="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold flex items-center justify-center gap-1.5 shadow">
-            <i class="fa-solid fa-expand"></i><span>Tela Cheia</span>
-          </button>
-          <button type="button" onclick="toggleStageAutoScroll()" id="btn-stage-autoscroll" class="py-2 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-slate-200 font-bold flex items-center justify-center gap-1.5">
-            <i class="fa-solid fa-angles-down text-indigo-400"></i><span id="lbl-stage-autoscroll">Scroll: Off</span>
-          </button>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 bg-zinc-900/90 p-2 rounded-xl border border-zinc-800">
-          <span class="text-[11px] text-slate-400 font-semibold">Velocidade Scroll:</span>
-          <select id="stage-scroll-speed" onchange="updateStageScrollSpeed(this.value)" class="px-2.5 py-1 rounded-lg bg-black border border-zinc-700 text-xs text-white font-bold">
-            <option value="1">1x (Lenta)</option>
-            <option value="2" selected>2x (Média)</option>
-            <option value="3.5">3x (Rápida)</option>
-          </select>
-        </div>
-
-        <div class="flex items-center justify-between bg-zinc-900/90 border border-zinc-800 rounded-xl p-2 gap-2">
-          <button type="button" onclick="toggleStageMetronome()" id="btn-stage-metro" class="px-3 py-1.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold flex items-center gap-1.5">
-            <span id="stage-metro-led" class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>
-            <span id="lbl-stage-metro">Click: Off</span>
-          </button>
-          <div class="flex items-center gap-1">
-            <input type="number" id="stage-metro-bpm" value="120" min="40" max="240" onchange="changeStageMetroBpm(this.value)" class="w-14 bg-black border border-zinc-700 rounded-lg px-1.5 py-1 text-center text-xs font-black text-amber-400" />
-            <span class="text-[10px] text-slate-400 font-bold">BPM</span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-2 pt-1 border-t border-zinc-800">
-          <button type="button" onclick="stepStageSong(-1)" class="py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white font-bold flex items-center justify-center gap-1.5">
-            <i class="fa-solid fa-arrow-up text-amber-400"></i><span>Música Ant.</span>
-          </button>
-          <button type="button" onclick="stepStageSong(1)" class="py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white font-bold flex items-center justify-center gap-1.5">
-            <span>Próx. Música</span><i class="fa-solid fa-arrow-down text-amber-400"></i>
-          </button>
-        </div>
-      </div>
-
-      <!-- BOTÃO REDONDO COMPACTO (SEMPRE VISÍVEL NO NOTEBOOK E CELULAR) -->
-      <button type="button" onclick="toggleStageFabMenu()" id="btn-stage-fab-trigger" class="h-12 px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xl border-2 border-emerald-300/40 flex items-center justify-center gap-2 font-extrabold text-xs transition transform active:scale-95" title="Abrir/Fechar Controles de Palco">
-        <i class="fa-solid fa-Sliders fa-sliders text-base" id="icon-stage-fab"></i>
-        <span class="hidden sm:inline">Palco</span>
-      </button>
-    </div>
+<!-- Controles de Palco integrados na barra fixa do Palco; MIDI USB e Sync Palco movidos para a aba Painéis -->
     <!-- MINI-PLAYER FLUTUANTE DE VS (APARECE QUANDO O VS ESTÁ TOCANDO FORA DA ABA VS) -->
     <div id="floating-vs-miniplayer" class="hidden fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-5 md:w-96 z-40 bg-slate-950/95 border border-purple-500/60 rounded-2xl p-3 shadow-2xl backdrop-blur flex items-center justify-between gap-3">
       <div class="min-w-0 flex-1">
@@ -783,7 +748,7 @@
         <i class="fa-solid fa-guitar text-sm"></i><span>Culto & Palco</span>
       </button>
       <button type="button" onclick="switchTab('vs')" id="bnav-vs" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
-        <i class="fa-solid fa-sliders text-sm"></i><span>VS / Mix</span>
+        <i class="fa-solid fa-sliders text-sm"></i><span>DOXA VS</span>
       </button>
       <button type="button" onclick="switchTab('midi')" id="bnav-midi" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
         <i class="fa-solid fa-wand-magic-sparkles text-sm"></i><span>MIDI</span>
@@ -1090,18 +1055,75 @@
   </div>
 
 
-  <!-- MÓDULOS DOXA v6.7.0 -->
-  <script src="./js/core.js?v=6.7.0"></script>
-  <script src="./js/vs-live.js?v=6.7.0"></script>
-  <script src="./js/gdrum-pro.js?v=6.7.0"></script>
-  <script src="./js/pdf-doxa.js?v=6.7.0"></script>
-  <script src="./js/palco.js?v=6.7.0"></script>
-  <script src="./js/ensaio.js?v=6.7.0"></script>
-  <script src="./js/celula.js?v=6.7.0"></script>
-  <script src="./js/auditoria.js?v=6.7.0"></script>
-  <script src="./js/paineis.js?v=6.7.0"></script>
-  <script src="./js/biblia.js?v=6.7.0"></script>
-  <script src="./js/fundos.js?v=6.7.0"></script>
-  <script src="./js/leiame.js?v=6.7.0"></script>
+  <!-- MÓDULOS DOXA v6.8.1 -->
+  <script src="./js/core.js?v=6.8.1"></script>
+  <script src="./js/vs-live.js?v=6.8.1"></script>
+  <script src="./js/gdrum-pro.js?v=6.8.1"></script>
+  <script src="./js/pdf-doxa.js?v=6.8.1"></script>
+  <script src="./js/palco.js?v=6.8.1"></script>
+  <script src="./js/ensaio.js?v=6.8.1"></script>
+  <script src="./js/celula.js?v=6.8.1"></script>
+  <script src="./js/auditoria.js?v=6.8.1"></script>
+  <script src="./js/paineis.js?v=6.8.1"></script>
+  <script src="./js/biblia.js?v=6.8.1"></script>
+  <script src="./js/fundos.js?v=6.8.1"></script>
+  <script src="./js/leiame.js?v=6.8.1"></script>
+
+  <script>
+    (function() {
+      const FALLBACK_VERSES = [
+        { ref: "Salmos 150:6", text: "Tudo o que tem vida louve o Senhor! Aleluia!" },
+        { ref: "Salmos 100:2", text: "Adorem o Senhor com alegria; venham à sua presença com cânticos alegres." },
+        { ref: "João 4:24", text: "Deus é espírito, e os que o adoram devem adorá-lo em espírito e em verdade." },
+        { ref: "Salmos 23:1", text: "O Senhor é o meu pastor; de nada terei falta." },
+        { ref: "Filipenses 4:13", text: "Tudo posso naquele que me fortalece." },
+        { ref: "Romanos 8:28", text: "Sabemos que Deus age em todas as coisas para o bem daqueles que o amam." },
+        { ref: "Isaías 41:10", text: "Não tenha medo, pois estou com você; eu o fortalecerei e o ajudarei." }
+      ];
+      let cachedNbvBooks = null;
+
+      function setHeaderVerse(text, ref) {
+        const tEl = document.getElementById("header-verse-text");
+        const rEl = document.getElementById("header-verse-ref");
+        if (tEl) tEl.textContent = "“" + String(text || "").trim() + "”";
+        if (rEl) rEl.textContent = "— " + String(ref || "");
+      }
+
+      window.drawRandomHeaderVerse = function() {
+        const books = cachedNbvBooks || (typeof doxaBibleBooks !== "undefined" && Array.isArray(doxaBibleBooks) && doxaBibleBooks.length ? doxaBibleBooks : null);
+        if (books && books.length) {
+          for (let tries = 0; tries < 15; tries++) {
+            const b = books[Math.floor(Math.random() * books.length)];
+            if (!b || !Array.isArray(b.chapters) || !b.chapters.length) continue;
+            const cIdx = Math.floor(Math.random() * b.chapters.length);
+            const ch = b.chapters[cIdx];
+            if (!Array.isArray(ch) || !ch.length) continue;
+            const vIdx = Math.floor(Math.random() * ch.length);
+            const txt = String(ch[vIdx] || "").trim();
+            if (txt.length >= 24 && txt.length <= 155) {
+              setHeaderVerse(txt, `${b.name} ${cIdx + 1}:${vIdx + 1}`);
+              return;
+            }
+          }
+        }
+        const fb = FALLBACK_VERSES[Math.floor(Math.random() * FALLBACK_VERSES.length)];
+        setHeaderVerse(fb.text, fb.ref);
+      };
+
+      // Carrega o pt_nbv.json em segundo plano e sorteia um versículo real da Bíblia NBV
+      window.addEventListener("load", () => {
+        window.drawRandomHeaderVerse();
+        fetch("./data/pt_nbv.json")
+          .then(r => r.ok ? r.json() : null)
+          .then(data => {
+            if (Array.isArray(data) && data.length) {
+              cachedNbvBooks = data;
+              window.drawRandomHeaderVerse();
+            }
+          })
+          .catch(() => {});
+      });
+    })();
+  </script>
 </body>
 </html>

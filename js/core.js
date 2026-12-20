@@ -2328,7 +2328,7 @@
         setTimeout(scrollToPalcoInline, 120);
         return;
       }
-      const labels = { musicas: "Músicas", repertorios: "Repertórios & Palco", midi: "MIDI & Holyrics", vs: "VS / Mixer L-R", pedidos: "Pedidos", relatorios: "Relatórios" };
+      const labels = { musicas: "Músicas", repertorios: "Repertórios & Palco", midi: "MIDI & Holyrics", vs: "DOXA VS", pedidos: "Pedidos", relatorios: "Relatórios" };
       document.getElementById("active-tab-pill").textContent = labels[tab] || "DOXA";
       ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios"].forEach(t => {
         document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== tab);

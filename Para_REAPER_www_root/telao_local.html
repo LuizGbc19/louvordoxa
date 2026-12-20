@@ -1130,5 +1130,58 @@
       if (saved) applyState(JSON.parse(saved));
     } catch (e) {}
   </script>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    // DOXA CÉLULA CAST — Receptor WebRTC P2P para Smart TV / Android (?sala=DOXA-XXXX)
+    (function() {
+      const params = new URLSearchParams(window.location.search);
+      const salaRaw = (params.get("sala") || params.get("room") || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "");
+      if (!salaRaw) return;
+
+      const pill = document.createElement("div");
+      pill.id = "doxa-cast-status";
+      pill.style.cssText = "position:fixed;top:14px;right:16px;z-index:45;background:rgba(5,5,8,0.82);border:1px solid rgba(232,200,114,0.55);color:#e8c872;font-size:12px;font-weight:800;padding:6px 14px;border-radius:999px;font-family:Inter,sans-serif;transition:opacity .5s;";
+      pill.textContent = "📡 Conectando à sala " + salaRaw + "...";
+      document.body.appendChild(pill);
+
+      function connectToHost() {
+        if (typeof Peer === "undefined") {
+          pill.textContent = "⚠️ Sem conexão para PeerJS (use internet roteada do celular)";
+          return;
+        }
+        const peer = new Peer();
+        peer.on("open", () => {
+          const conn = peer.connect("doxa-cast-" + salaRaw.toLowerCase(), { reliable: true });
+          conn.on("open", () => {
+            pill.textContent = "✓ Conectado: " + salaRaw;
+            setTimeout(() => { pill.style.opacity = "0"; }, 3500);
+            conn.send({ type: "REQUEST_STATE" });
+          });
+          conn.on("data", (msg) => {
+            if (!msg) return;
+            if (msg.type === "STATE" && typeof applyState === "function") applyState(msg.payload);
+            else if (msg.type === "AUDIO" && typeof renderer !== "undefined") renderer.setAudio(msg.payload);
+          });
+          conn.on("close", () => {
+            pill.style.opacity = "1";
+            pill.textContent = "↻ Reconectando à sala " + salaRaw + "...";
+            setTimeout(connectToHost, 2500);
+          });
+          conn.on("error", () => {
+            pill.style.opacity = "1";
+            pill.textContent = "⏳ Aguardando celular na sala " + salaRaw + "...";
+            setTimeout(connectToHost, 3000);
+          });
+        });
+        peer.on("error", () => {
+          pill.style.opacity = "1";
+          pill.textContent = "⏳ Aguardando celular abrir a sala " + salaRaw + "...";
+          setTimeout(connectToHost, 3500);
+        });
+      }
+      connectToHost();
+    })();
+  </script>
 </body>
 </html>
