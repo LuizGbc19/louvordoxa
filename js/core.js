@@ -104,7 +104,7 @@
       }
     }
 
-    function openSideDrawer() { document.getElementById("drawer-backdrop").classList.remove("hidden"); document.getElementById("side-drawer").classList.remove("-translate-x-full"); }
+    function openSideDrawer() { if (typeof window.sortSideDrawerMenuAlphabetically === "function") window.sortSideDrawerMenuAlphabetically(); document.getElementById("drawer-backdrop").classList.remove("hidden"); document.getElementById("side-drawer").classList.remove("-translate-x-full"); }
     function closeSideDrawer() { document.getElementById("drawer-backdrop").classList.add("hidden"); document.getElementById("side-drawer").classList.add("-translate-x-full"); }
     function switchTabFromDrawer(tab) { closeSideDrawer(); switchTab(tab); }
 

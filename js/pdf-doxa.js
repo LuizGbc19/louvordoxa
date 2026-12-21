@@ -1257,7 +1257,7 @@ async function gerarPdfLetrasIgreja(repId) {
       cursorY -= 24;
 
       resolvedList.forEach(({ info }, idx) => {
-        if (cursorY < 74) return;
+        if (cursorY < 146) return;
         const lineTxt = sanitizePdfWinAnsi(`${idx + 1}. ${info.musica}${info.autor ? "  —  " + info.autor : ""}`);
         const shown = lineTxt.length > 64 ? lineTxt.slice(0, 64) + "..." : lineTxt;
         cover.drawText(shown, {
@@ -1271,10 +1271,40 @@ async function gerarPdfLetrasIgreja(repId) {
       });
     }
 
+    // Caixa clicável na capa com link para pedidos de músicas da igreja
+    const pedidoUrl = (typeof LINK_FORMULARIO_PEDIDOS !== "undefined" && LINK_FORMULARIO_PEDIDOS)
+      ? LINK_FORMULARIO_PEDIDOS
+      : "https://forms.gle/kAAm3QzmJBsVMM2G6";
+    const boxW = 430, boxH = 52;
+    const boxX = (W - boxW) / 2, boxY = 74;
+    cover.drawRectangle({
+      x: boxX, y: boxY, width: boxW, height: boxH,
+      color: PDFLib.rgb(0.08, 0.08, 0.11),
+      borderColor: colGold,
+      borderWidth: 1.0
+    });
+    const reqTitle = "TEM UM LOUVOR QUE GOSTARIA DE CANTAR CONOSCO?";
+    cover.drawText(reqTitle, {
+      x: (W - fontBold.widthOfTextAtSize(reqTitle, 9.5)) / 2,
+      y: boxY + 32,
+      size: 9.5,
+      font: fontBold,
+      color: colGoldSoft
+    });
+    const reqLinkTxt = sanitizePdfWinAnsi(`Peca sua musica aqui: ${pedidoUrl}`);
+    cover.drawText(reqLinkTxt, {
+      x: (W - fontBold.widthOfTextAtSize(reqLinkTxt, 10)) / 2,
+      y: boxY + 13,
+      size: 10,
+      font: fontBold,
+      color: colWhite
+    });
+    addPdfUriAnnotation(pdfDoc, cover, boxX, boxY, boxW, boxH, pedidoUrl);
+
     const footerCover = "DOXA  •  LOUVOR E ADORACAO";
     cover.drawText(footerCover, {
       x: (W - fontBold.widthOfTextAtSize(footerCover, 9.5)) / 2,
-      y: 48,
+      y: 44,
       size: 9.5,
       font: fontBold,
       color: colGold

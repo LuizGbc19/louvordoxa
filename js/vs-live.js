@@ -682,10 +682,38 @@
       if (txt) txt.innerHTML = `<i class="fa-solid fa-bolt text-amber-400 mr-1.5"></i>${label}`;
     };
 
-    updateBar("Carregando em fila inteligente (3 por vez)...");
+    const isIosSafe = (typeof isIOSDevice !== "undefined" && isIOSDevice);
+    const CONCURRENCY = isIosSafe ? 1 : 3;
+    updateBar(isIosSafe ? "Modo iPhone (1 por vez • economia de memória)..." : "Carregando em fila inteligente (3 por vez)...");
+
+    function compactBufferForIos(audioCtx, srcBuf) {
+      try {
+        const targetRate = 22050;
+        const outLen = Math.max(1, Math.ceil(srcBuf.duration * targetRate));
+        const compact = audioCtx.createBuffer(1, outLen, targetRate);
+        const dst = compact.getChannelData(0);
+        const ch0 = srcBuf.getChannelData(0);
+        const ch1 = srcBuf.numberOfChannels > 1 ? srcBuf.getChannelData(1) : null;
+        const ratio = srcBuf.sampleRate / targetRate;
+        const maxIdx = srcBuf.length - 1;
+        if (ch1) {
+          for (let i = 0; i < outLen; i++) {
+            const idx = Math.min(maxIdx, Math.floor(i * ratio));
+            dst[i] = (ch0[idx] + ch1[idx]) * 0.5;
+          }
+        } else {
+          for (let i = 0; i < outLen; i++) {
+            const idx = Math.min(maxIdx, Math.floor(i * ratio));
+            dst[i] = ch0[idx];
+          }
+        }
+        return compact;
+      } catch (eCompact) {
+        return srcBuf;
+      }
+    }
 
     let cursor = 0;
-    const CONCURRENCY = 3;
     const workers = Array.from({ length: Math.min(CONCURRENCY, pending.length) }, async () => {
       while (cursor < pending.length) {
         if (myGen !== liveLoadGeneration) return;
@@ -695,16 +723,23 @@
         updateBar(`Baixando: ${t.nomeFaixa}...`);
 
         try {
-          const raw = await fetchTrackResilientOffline(t.audioRef, 2);
+          let raw = await fetchTrackResilientOffline(t.audioRef, 2);
           if (myGen !== liveLoadGeneration) return;
-          const bytes = base64ToUint8Array(raw.base64);
-          const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-          const decoded = await decodeBufferCrossBrowser(ctx, ab);
+          let bytes = base64ToUint8Array(raw.base64);
+          raw = null;
+          let ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+          bytes = null;
+          let decoded = await decodeBufferCrossBrowser(ctx, ab);
+          ab = null;
           if (myGen !== liveLoadGeneration) return;
 
-          liveBuffers[t.audioRef] = decoded;
-          if (decoded.duration > liveDuration) { liveDuration = decoded.duration; vsMaxDuration = liveDuration; }
+          const finalBuf = isIosSafe ? compactBufferForIos(ctx, decoded) : decoded;
+          decoded = null;
+
+          liveBuffers[t.audioRef] = finalBuf;
+          if (finalBuf.duration > liveDuration) { liveDuration = finalBuf.duration; vsMaxDuration = liveDuration; }
           if (tm) { tm.status = "ready"; tm.savedOffline = true; }
+          if (isIosSafe) await new Promise(r => setTimeout(r, 45));
         } catch (err) {
           failed++;
           if (tm) { tm.status = "error"; tm.error = "Falha"; }
