@@ -64,6 +64,19 @@
 
   let liveSetlistItems = [];
   let liveSetlistIdx = -1;
+  let liveCustomSetlistName = "";
+
+  // Recursos estilo MultiTracks Playback (v6.9.0)
+  let liveQuantizeJump = true;
+  let liveDynamicGuide = true;
+  let liveTelaoSync = false;
+  let liveTransitionMode = "STOP"; // "STOP" | "CUE_PAD" | "STAY_PAD" | "AUTOLINK" | "CROSSFADE"
+  let livePendingJump = null;      // { targetSec, jumpAtSec, label, cueType }
+  let liveArmedLoopSecIdx = null;  // Infinite Loop Preset por seção
+  let liveBandFaded = false;
+  let liveCrossfadeTriggered = false;
+  let liveSkippedSections = new Set(); // índices de seções ocultadas no Editor de Arranjo
+  let _vsTelaoChannel = null;
 
   function classifyTrackToVsGroup(track) {
     const slot = (typeof classifyTrackSlotForReaper === "function")
@@ -235,17 +248,171 @@
     startLiveUiLoop();
   }
 
+  function getActiveSongBpm() {
+    const autoBpm = liveAutoData && Number(liveAutoData.bpm);
+    if (autoBpm >= 40 && autoBpm <= 240) return autoBpm;
+    const catBpm = liveMatchedSongObj ? extractNumericBpm(liveMatchedSongObj.tempo) : 0;
+    if (catBpm >= 40 && catBpm <= 240) return catBpm;
+    return 120;
+  }
+
+  function getActiveSongEffectiveKey() {
+    const curSetItem = liveSetlistIdx >= 0 ? liveSetlistItems[liveSetlistIdx] : null;
+    if (curSetItem && curSetItem.tom && curSetItem.tom !== "-") return curSetItem.tom;
+    if (liveMatchedSongObj && liveMatchedSongObj.tom && liveMatchedSongObj.tom !== "-") return liveMatchedSongObj.tom;
+    const tomMatch = (selectedVsFolderName || "").match(/\(([A-G][#b]?m?)\)/i);
+    return tomMatch ? tomMatch[1] : "C";
+  }
+
+  async function playDynamicGuideInEarR(cueType, fallbackText) {
+    if (!liveDynamicGuide) return;
+    const ctx = ensureLiveAudioGraph();
+    if (ctx && liveMerger && typeof getOrFetchSpokenCueBuffer === "function" && cueType) {
+      try {
+        const buf = await getOrFetchSpokenCueBuffer(cueType);
+        if (buf) {
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          const gR = ctx.createGain();
+          gR.gain.value = 1.25;
+          src.connect(gR);
+          gR.connect(liveMerger, 0, 1); // Canal R (fone da banda!)
+          src.start(0);
+          return;
+        }
+      } catch (e) {}
+    }
+    if (typeof speakPortugueseCue === "function" && fallbackText) {
+      speakPortugueseCue(fallbackText);
+    }
+  }
+
+  function sendSlideToTelaoFromVs(slideText) {
+    if (!liveTelaoSync) return;
+    const cleanTxt = String(slideText || "").trim();
+    const isInstr = !cleanTxt || /^\[\s*(instrumental|solo|interl[uú]dio|tela\s*preta)\s*\]$/i.test(cleanTxt);
+    const payload = {
+      mode: isInstr ? "black" : "lyric",
+      themeId: (typeof androidCastState !== "undefined" && androidCastState.themeId) ? androidCastState.themeId : "ouro_liquido",
+      textStyle: "conferencia",
+      textAnim: "blur",
+      fontScale: 1.0,
+      textColor: "#ffffff",
+      songTitle: selectedVsFolderName || "",
+      text: isInstr ? "" : cleanTxt,
+      ref: ""
+    };
+    try { localStorage.setItem("doxa_proj_state_v1", JSON.stringify(payload)); } catch (e) {}
+    try {
+      if (!_vsTelaoChannel && "BroadcastChannel" in window) _vsTelaoChannel = new BroadcastChannel("doxa_projecao_v1");
+      if (_vsTelaoChannel) _vsTelaoChannel.postMessage({ type: "STATE", payload });
+    } catch (e) {}
+    // Se houver sala de Projeção Célula/TV Samsung ativa, sincroniza na nuvem também
+    try {
+      const room = (typeof androidCastRoom !== "undefined" && androidCastRoom) ? androidCastRoom : localStorage.getItem("doxa_android_cast_room");
+      if (room) {
+        const cleanRoom = String(room).replace(/[^A-Z0-9]/gi, "").replace(/^DOXA/i, "").toLowerCase();
+        const packet = JSON.stringify({ type: "STATE", ts: Date.now(), payload });
+        if (typeof scriptUrl !== "undefined" && scriptUrl && packet.length < 3500) {
+          fetch(`${scriptUrl}?action=castSet&sala=${encodeURIComponent(cleanRoom.toUpperCase())}&data=${encodeURIComponent(packet)}`, { mode: "no-cors" }).catch(() => {});
+        }
+        fetch("https://ntfy.sh/doxa_celula_cast_v2_" + cleanRoom, { method: "POST", mode: "no-cors", body: packet }).catch(() => {});
+      }
+    } catch (e) {}
+  }
+
+  function handleEndOfSongTransition() {
+    const mode = liveTransitionMode || "STOP";
+    const nextIdx = liveSetlistItems.findIndex((x, idx) => idx > liveSetlistIdx && x.folderRef);
+    const nextItem = nextIdx >= 0 ? liveSetlistItems[nextIdx] : null;
+    const curTom = getActiveSongEffectiveKey();
+
+    window.stopMasterVs();
+
+    if (mode === "STAY_PAD") {
+      if (typeof triggerPadKey === "function" && (!padIsPlaying || padActiveKey !== resolvePadRootKeyFromSongTom(curTom))) {
+        triggerPadKey(curTom);
+      }
+      return;
+    }
+
+    if (mode === "CUE_PAD" && nextItem) {
+      const nxtTom = (nextItem.tom && nextItem.tom !== "-") ? nextItem.tom : curTom;
+      if (typeof triggerPadKey === "function") triggerPadKey(nxtTom);
+      liveSetlistIdx = nextIdx;
+      window.selectVsSongFolder(nextItem.folderRef, nextItem.folderName);
+      return;
+    }
+
+    if ((mode === "AUTOLINK" || mode === "CROSSFADE") && nextItem) {
+      const nxtTom = (nextItem.tom && nextItem.tom !== "-") ? nextItem.tom : curTom;
+      if (mode === "CROSSFADE" && typeof triggerPadKey === "function") triggerPadKey(nxtTom);
+      liveSetlistIdx = nextIdx;
+      window.selectVsSongFolder(nextItem.folderRef, nextItem.folderName).then(() => {
+        setTimeout(() => loadAllLiveStemsQueued(true), 350);
+      });
+    }
+  }
+
   function startLiveUiLoop() {
     if (liveRafId) cancelAnimationFrame(liveRafId);
     const tick = () => {
       if (!vsIsPlaying) return;
       const cur = getCurrentLiveTime();
 
+      // 1. Live ReOrder: executa pulo agendado na virada do compasso
+      if (livePendingJump && cur >= livePendingJump.jumpAtSec - 0.04) {
+        const target = livePendingJump.targetSec;
+        livePendingJump = null;
+        document.getElementById("vs-pending-jump-bar")?.classList.add("hidden");
+        startLivePlaybackAt(target);
+        return;
+      }
+
+      // 2. Editor de Arranjo: pula automaticamente seções marcadas como ocultas/puladas
+      if (liveSkippedSections.size > 0 && liveSections.length) {
+        for (let sIdx = 0; sIdx < liveSections.length; sIdx++) {
+          const sec = liveSections[sIdx];
+          if (liveSkippedSections.has(sIdx) && cur >= sec.startSec && cur < sec.endSec - 0.15) {
+            const nextActive = liveSections.find((ns, ni) => ni > sIdx && !liveSkippedSections.has(ni));
+            if (nextActive) { startLivePlaybackAt(nextActive.startSec); return; }
+            else { handleEndOfSongTransition(); return; }
+          }
+        }
+      }
+
+      // 3. Infinite Loop Preset: arma loop automaticamente ao entrar na seção pré-marcada
+      if (liveArmedLoopSecIdx !== null && liveSections[liveArmedLoopSecIdx]) {
+        const aSec = liveSections[liveArmedLoopSecIdx];
+        if (!liveLoopOn && cur >= aSec.startSec && cur < aSec.endSec - 0.25) {
+          liveLoopA = aSec.startSec;
+          liveLoopB = Math.max(aSec.startSec + 2, aSec.endSec);
+          liveLoopOn = true;
+          liveArmedLoopSecIdx = null;
+          updateLoopUi();
+          renderSectionPills();
+        }
+      }
+
+      // 4. Loop A-B ativo
       if (liveLoopOn && liveLoopA !== null && liveLoopB !== null && liveLoopB > liveLoopA + 0.3) {
         if (cur >= liveLoopB) { startLivePlaybackAt(liveLoopA); return; }
       }
-      if (liveDuration > 0 && cur >= liveDuration - 0.05) {
-        window.stopMasterVs();
+
+      // 5. Crossfade automático nos últimos 5 segundos (se modo CROSSFADE)
+      if (liveTransitionMode === "CROSSFADE" && !liveCrossfadeTriggered && liveDuration > 10 && cur >= liveDuration - 5.2) {
+        liveCrossfadeTriggered = true;
+        if (liveMasterGain && vsAudioCtx) {
+          const now = vsAudioCtx.currentTime;
+          liveMasterGain.gain.cancelScheduledValues(now);
+          liveMasterGain.gain.setValueAtTime(liveMasterGain.gain.value, now);
+          liveMasterGain.gain.linearRampToValueAtTime(0.0001, now + 5.0);
+        }
+      }
+
+      // 6. Fim da música -> executa transição escolhida
+      if (liveDuration > 0 && cur >= liveDuration - 0.08) {
+        handleEndOfSongTransition();
         return;
       }
 
@@ -379,19 +546,238 @@
       return;
     }
     wrap.classList.remove("hidden");
-    wrap.innerHTML = `<span class="text-[10px] font-black uppercase text-slate-400 mr-1 shrink-0">Seções (JSON):</span>` +
-      liveSections.map((sec, idx) => `
-        <div class="inline-flex items-center rounded-lg overflow-hidden border ${idx === liveLastSectionIdx ? 'border-amber-400 bg-amber-500 text-black' : 'border-slate-700 bg-slate-900 text-slate-200'} shrink-0">
+    wrap.innerHTML = `<span class="text-[10px] font-black uppercase text-slate-400 mr-1 shrink-0">Seções:</span>` +
+      liveSections.map((sec, idx) => {
+        const isSkipped = liveSkippedSections.has(idx);
+        const isArmed = liveArmedLoopSecIdx === idx;
+        const isCur = idx === liveLastSectionIdx;
+        return `
+        <div class="inline-flex items-center rounded-lg overflow-hidden border ${isSkipped ? 'opacity-40 line-through border-slate-800 bg-black text-slate-500' : (isCur ? 'border-amber-400 bg-amber-500 text-black' : 'border-slate-700 bg-slate-900 text-slate-200')} shrink-0">
           <button type="button" onclick="window.doxaVsJumpSection(${idx})" class="px-2.5 py-1 text-[11px] font-black">${sec.label}</button>
-          <button type="button" onclick="window.doxaVsLoopSection(${idx})" class="px-1.5 py-1 text-[10px] border-l ${idx === liveLastSectionIdx ? 'border-black/20' : 'border-slate-700 text-amber-300'}" title="Dar Loop nesta seção">⟳</button>
-        </div>`).join("");
+          <button type="button" onclick="window.doxaVsLoopSection(${idx})" class="px-1.5 py-1 text-[10px] border-l ${isCur ? 'border-black/20' : 'border-slate-700 text-amber-300'}" title="Dar Loop imediato nesta seção">⟳</button>
+          <button type="button" onclick="window.doxaVsArmLoopPreset(${idx})" class="px-1.5 py-1 text-[10px] border-l ${isArmed ? 'bg-cyan-500 text-black font-black' : (isCur ? 'border-black/20' : 'border-slate-700 text-cyan-300')}" title="Infinite Loop Preset: arma loop automático ao chegar nesta seção">∞</button>
+        </div>`;
+      }).join("");
   }
+
+  window.doxaVsArmLoopPreset = function (idx) {
+    liveArmedLoopSecIdx = (liveArmedLoopSecIdx === idx) ? null : idx;
+    renderSectionPills();
+  };
 
   window.doxaVsJumpSection = function (idx) {
     const sec = liveSections[idx];
     if (!sec) return;
-    if (vsIsPlaying) startLivePlaybackAt(sec.startSec);
-    else { liveOffsetSec = sec.startSec; updateTimelineDisplay(sec.startSec); syncLyricsAndSectionsUi(sec.startSec); }
+    if (vsIsPlaying && liveQuantizeJump) {
+      const cur = getCurrentLiveTime();
+      const bpm = getActiveSongBpm();
+      const barSec = (60 / bpm) * 4;
+      const nextBar = Math.ceil((cur + 0.55) / barSec) * barSec;
+      const jumpAtSec = Math.min(liveDuration - 0.15, Math.max(cur + 0.65, nextBar));
+      livePendingJump = { targetSec: sec.startSec, jumpAtSec, label: sec.label, cueType: sec.cueType };
+      const bar = document.getElementById("vs-pending-jump-bar");
+      const txt = document.getElementById("vs-pending-jump-text");
+      if (bar && txt) {
+        txt.textContent = `⏭ Agendado (No Compasso): ${sec.label} em ${Math.max(0.5, jumpAtSec - cur).toFixed(1)}s`;
+        bar.classList.remove("hidden");
+      }
+      playDynamicGuideInEarR(sec.cueType, sec.label);
+      return;
+    }
+    if (vsIsPlaying) {
+      playDynamicGuideInEarR(sec.cueType, sec.label);
+      startLivePlaybackAt(sec.startSec);
+    } else {
+      liveOffsetSec = sec.startSec;
+      updateTimelineDisplay(sec.startSec);
+      syncLyricsAndSectionsUi(sec.startSec);
+    }
+  };
+
+  window.doxaVsCancelPendingJump = function () {
+    livePendingJump = null;
+    document.getElementById("vs-pending-jump-bar")?.classList.add("hidden");
+  };
+
+  window.doxaVsToggleQuantizeJump = function () {
+    liveQuantizeJump = !liveQuantizeJump;
+    const b = document.getElementById("btn-vs-quantize-jump");
+    if (b) {
+      b.className = liveQuantizeJump ? "px-2.5 py-1 rounded-lg bg-amber-500 text-black font-black" : "px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 font-bold";
+      b.textContent = liveQuantizeJump ? "🎯 No Compasso: ON" : "🎯 No Compasso: OFF";
+    }
+  };
+
+  window.doxaVsToggleDynamicGuide = function () {
+    liveDynamicGuide = !liveDynamicGuide;
+    const b = document.getElementById("btn-vs-dyn-guide");
+    if (b) {
+      b.className = liveDynamicGuide ? "px-2.5 py-1 rounded-lg bg-emerald-600/25 border border-emerald-500/40 text-emerald-300 font-bold" : "px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 font-bold";
+      b.textContent = liveDynamicGuide ? "🗣️ Guia Dinâmica: ON" : "🗣️ Guia Dinâmica: OFF";
+    }
+  };
+
+  window.doxaVsToggleTelaoSync = function () {
+    liveTelaoSync = !liveTelaoSync;
+    const b = document.getElementById("btn-vs-telao-sync");
+    if (b) {
+      b.className = liveTelaoSync ? "px-3 py-2 rounded-xl bg-cyan-500 text-black text-xs font-black shadow" : "px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-bold";
+      b.textContent = liveTelaoSync ? "📺 Telão: ON" : "📺 Telão: OFF";
+    }
+    if (liveTelaoSync && liveLastSlideIdx >= 0 && liveLyricSlides[liveLastSlideIdx]) {
+      sendSlideToTelaoFromVs(liveLyricSlides[liveLastSlideIdx].text);
+    }
+  };
+
+  window.doxaVsSetTransitionMode = function (mode) {
+    liveTransitionMode = mode || "STOP";
+  };
+
+  // Auto Fade só na Banda (mantendo Click + Guia no fone e Continuous Pad no tom!)
+  window.doxaVsTriggerBandFade5s = function () {
+    const ctx = vsAudioCtx;
+    const btn = document.getElementById("btn-vs-fade-band");
+    if (!vsIsPlaying || !ctx) return;
+
+    const now = ctx.currentTime;
+    if (!liveBandFaded) {
+      liveBandFaded = true;
+      Object.keys(liveSources).forEach(ref => {
+        const tm = liveTrackMeta[ref];
+        const node = liveSources[ref];
+        if (!tm || !node) return;
+        if (tm.groupId === "CLICK" || tm.groupId === "GUIA") return;
+        try {
+          node.gainL.gain.cancelScheduledValues(now);
+          node.gainR.gain.cancelScheduledValues(now);
+          node.gainL.gain.setValueAtTime(node.gainL.gain.value, now);
+          node.gainR.gain.setValueAtTime(node.gainR.gain.value, now);
+          node.gainL.gain.linearRampToValueAtTime(0.0001, now + 5.0);
+          node.gainR.gain.linearRampToValueAtTime(0.0001, now + 5.0);
+        } catch (e) {}
+      });
+      // Ativa Continuous Pad automaticamente no tom da música para segurar a cama
+      const curTom = getActiveSongEffectiveKey();
+      if (typeof triggerPadKey === "function" && (typeof padIsPlaying === "undefined" || !padIsPlaying)) {
+        triggerPadKey(curTom);
+      }
+      if (btn) {
+        btn.className = "px-3 py-2 rounded-xl bg-emerald-500 text-black text-xs font-black animate-pulse";
+        btn.textContent = "🔊 Voltar Banda";
+      }
+    } else {
+      liveBandFaded = false;
+      Object.keys(liveSources).forEach(ref => {
+        const tm = liveTrackMeta[ref];
+        const node = liveSources[ref];
+        if (!tm || !node || tm.groupId === "CLICK" || tm.groupId === "GUIA") return;
+        const { gL, gR } = getEffectiveTrackGains(ref);
+        try {
+          node.gainL.gain.cancelScheduledValues(now);
+          node.gainR.gain.cancelScheduledValues(now);
+          node.gainL.gain.linearRampToValueAtTime(gL, now + 1.5);
+          node.gainR.gain.linearRampToValueAtTime(gR, now + 1.5);
+        } catch (e) {}
+      });
+      if (btn) {
+        btn.className = "px-3 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-black";
+        btn.textContent = "↘ Fade Banda";
+      }
+    }
+  };
+
+  // Editor de Arranjo (ocultar/pular seções sem duplicar áudio)
+  window.doxaVsOpenArrangementModal = function () {
+    if (!liveSections.length) {
+      alert("Esta música ainda não tem seções salvas no arquivo doxa_automacao.json (crie na aba MIDI & Holyrics).");
+      return;
+    }
+    let m = document.getElementById("vs-arrangement-modal");
+    if (!m) {
+      m = document.createElement("div");
+      m.id = "vs-arrangement-modal";
+      m.className = "fixed inset-0 bg-black/85 z-50 flex items-center justify-center p-4";
+      m.onclick = (ev) => { if (ev.target === m) m.classList.add("hidden"); };
+      document.body.appendChild(m);
+    }
+    const rows = liveSections.map((sec, idx) => {
+      const skipped = liveSkippedSections.has(idx);
+      return `
+        <label class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-800/80 border ${skipped ? 'border-rose-500/40 opacity-60' : 'border-slate-700'} cursor-pointer text-xs">
+          <div class="flex items-center gap-2">
+            <input type="checkbox" ${!skipped ? "checked" : ""} onchange="window.doxaVsToggleArrangementSection(${idx}, !this.checked)" class="w-4 h-4 accent-amber-500" />
+            <strong class="text-white">${idx + 1}. ${sec.label}</strong>
+          </div>
+          <span class="font-mono text-[11px] text-amber-300">${formatSeconds(sec.startSec)} → ${formatSeconds(sec.endSec)}</span>
+        </label>`;
+    }).join("");
+
+    m.innerHTML = `
+      <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-md w-full p-5 space-y-3 max-h-[85vh] overflow-y-auto custom-scroll">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+          <div>
+            <h3 class="text-sm font-black text-white"><i class="fa-solid fa-puzzle-piece text-cyan-400 mr-1.5"></i>Editor de Arranjo (Song Map)</h3>
+            <p class="text-[11px] text-slate-400">Desmarque seções para pular automaticamente ao vivo (sem alterar o áudio original)</p>
+          </div>
+          <button type="button" onclick="document.getElementById('vs-arrangement-modal').classList.add('hidden')" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="space-y-1.5">${rows}</div>
+        <div class="flex justify-between pt-2 border-t border-slate-800">
+          <button type="button" onclick="window.doxaVsResetArrangement()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-amber-300 text-xs font-bold">Restaurar Todas</button>
+          <button type="button" onclick="document.getElementById('vs-arrangement-modal').classList.add('hidden')" class="px-4 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black">Concluir</button>
+        </div>
+      </div>`;
+    m.classList.remove("hidden");
+  };
+
+  window.doxaVsToggleArrangementSection = function (idx, skip) {
+    if (skip) liveSkippedSections.add(idx);
+    else liveSkippedSections.delete(idx);
+    try {
+      const store = JSON.parse(localStorage.getItem("doxa_song_arrangements_v1") || "{}");
+      store[selectedVsFolderRef] = Array.from(liveSkippedSections);
+      localStorage.setItem("doxa_song_arrangements_v1", JSON.stringify(store));
+    } catch (e) {}
+    renderSectionPills();
+  };
+
+  window.doxaVsResetArrangement = function () {
+    liveSkippedSections.clear();
+    try {
+      const store = JSON.parse(localStorage.getItem("doxa_song_arrangements_v1") || "{}");
+      delete store[selectedVsFolderRef];
+      localStorage.setItem("doxa_song_arrangements_v1", JSON.stringify(store));
+    } catch (e) {}
+    renderSectionPills();
+    window.doxaVsOpenArrangementModal();
+  };
+
+  // Carrega um Setlist customizado (ex: vindo da aba Medleys!)
+  window.doxaVsLoadCustomSetlist = function (items, name) {
+    liveSetlistItems = Array.isArray(items) ? items : [];
+    liveCustomSetlistName = name || "Medley";
+    const firstIdx = liveSetlistItems.findIndex(x => x.folderRef);
+    if (firstIdx >= 0) {
+      liveSetlistIdx = firstIdx;
+      window.selectVsSongFolder(liveSetlistItems[firstIdx].folderRef, liveSetlistItems[firstIdx].folderName);
+      const stEl = document.getElementById("vs-loaded-status");
+      if (stEl) stEl.textContent = `🎛️ Medley "${liveCustomSetlistName}" carregado (${liveSetlistItems.length} músicas)`;
+    }
+  };
+
+  // API leve para o ChartBuilder / RehearsalMix ler estado do VS
+  window.doxaVsGetExternalState = function () {
+    return {
+      isPlaying: vsIsPlaying,
+      folderRef: selectedVsFolderRef,
+      folderName: selectedVsFolderName,
+      currentSec: getCurrentLiveTime(),
+      duration: liveDuration,
+      activeSectionLabel: (liveLastSectionIdx >= 0 && liveSections[liveLastSectionIdx]) ? liveSections[liveLastSectionIdx].label : "",
+      groups: liveGroups,
+      loadedCount: Object.keys(liveBuffers).length,
+      totalTracks: activeVsTracks.length
+    };
   };
 
   window.doxaVsLoopSection = function (idx) {
@@ -415,6 +801,9 @@
       if (sIdx !== liveLastSectionIdx) {
         liveLastSectionIdx = sIdx;
         renderSectionPills();
+        if (typeof window.doxaChartHighlightSection === "function" && sIdx >= 0 && liveSections[sIdx]) {
+          window.doxaChartHighlightSection(liveSections[sIdx].label);
+        }
       }
     }
 
@@ -427,6 +816,9 @@
       if (lIdx !== liveLastSlideIdx) {
         liveLastSlideIdx = lIdx;
         updateLiveLyricsHighlight();
+        if (liveTelaoSync && lIdx >= 0 && liveLyricSlides[lIdx]) {
+          sendSlideToTelaoFromVs(liveLyricSlides[lIdx].text);
+        }
       }
     }
   }
@@ -1003,6 +1395,17 @@
   };
 
   function rebuildSetlistFromRep(repId) {
+    if (liveCustomSetlistName && liveSetlistItems.length > 0 && liveSetlistItems.some(x => x.folderRef === selectedVsFolderRef)) {
+      liveSetlistIdx = liveSetlistItems.findIndex(x => x.folderRef && x.folderRef === selectedVsFolderRef);
+      const btn = document.getElementById("btn-vs-next-setlist");
+      if (btn) {
+        const nextItem = liveSetlistItems.find((x, idx) => idx > liveSetlistIdx && x.folderRef);
+        if (nextItem) { btn.classList.remove("hidden"); btn.textContent = `Próx: ${nextItem.ordem}. ${nextItem.musica.slice(0, 18)} ▶`; }
+        else btn.classList.add("hidden");
+      }
+      return;
+    }
+    liveCustomSetlistName = "";
     const rep = repertorios.find(r => r.id === Number(repId)) || findNextUpcomingRepertorio();
     liveSetlistItems = [];
     if (rep && Array.isArray(rep.itens)) {
@@ -1119,6 +1522,15 @@
     window.stopMasterVs();
     liveBuffers = {}; liveDuration = 0; vsMaxDuration = 0; liveWaveformPeaks = [];
     liveLoopA = null; liveLoopB = null; liveLoopOn = false;
+    livePendingJump = null; liveArmedLoopSecIdx = null; liveBandFaded = false; liveCrossfadeTriggered = false;
+    document.getElementById("vs-pending-jump-bar")?.classList.add("hidden");
+    const fbBtn = document.getElementById("btn-vs-fade-band");
+    if (fbBtn) { fbBtn.className = "px-3 py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-black"; fbBtn.textContent = "↘ Fade Banda"; }
+    liveSkippedSections = new Set();
+    try {
+      const store = JSON.parse(localStorage.getItem("doxa_song_arrangements_v1") || "{}");
+      if (Array.isArray(store[folderRef])) liveSkippedSections = new Set(store[folderRef]);
+    } catch (e) {}
     liveExpandedGroupId = null; liveVoiceOnly = false; liveSavedGroupMutes = null;
 
     selectedVsFolderRef = folderRef; selectedVsFolderName = folderName;

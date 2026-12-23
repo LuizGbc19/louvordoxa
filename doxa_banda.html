@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#050507" />
+  <title>DOXA Banda — Retorno & Cifra Automática (REAPER)</title>
+  <style>
+    :root {
+      --bg: #050507;
+      --panel: #0e0e13;
+      --panel2: #16161e;
+      --border: #262632;
+      --gold: #d4af37;
+      --gold-bright: #facc15;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --red: #ef4444;
+      --cyan: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    header {
+      position: sticky; top: 0; z-index: 30;
+      background: rgba(8, 8, 12, 0.96);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(212, 175, 55, 0.35);
+      padding: 8px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); flex-shrink: 0; }
+    .dot.offline { background: var(--red); box-shadow: 0 0 8px var(--red); }
+    .title { font-weight: 900; font-size: 14px; letter-spacing: 0.5px; color: var(--gold-bright); }
+    .song-pill { font-size: 12px; font-weight: 800; color: #fff; background: var(--panel2); border: 1px solid var(--border); padding: 3px 9px; border-radius: 999px; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mode-group { display: flex; gap: 4px; background: #000; padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
+    .mode-btn {
+      border: 0; background: transparent; color: var(--muted); font-weight: 800; font-size: 11px;
+      padding: 6px 10px; border-radius: 8px; cursor: pointer; transition: 0.15s;
+    }
+    .mode-btn.active { background: var(--gold-bright); color: #000; }
+    .clock-pill { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; font-weight: 900; color: var(--gold-bright); }
+
+    /* BARRA DE REGIÃO ATIVA */
+    .rgn-bar {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .rgn-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .rgn-now { font-size: 15px; font-weight: 900; color: #fff; }
+    .rgn-next { font-size: 12px; font-weight: 700; color: var(--cyan); }
+    .rgn-rem { font-family: ui-monospace, monospace; font-size: 13px; font-weight: 900; color: var(--green); }
+    .rgn-rem.warn { color: var(--red); animation: pulse 0.6s infinite alternate; }
+    @keyframes pulse { from { opacity: 1; } to { opacity: 0.45; } }
+    .prog-track { width: 100%; height: 5px; background: #1e1e28; border-radius: 999px; overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold), var(--gold-bright)); transition: width 0.2s linear; }
+    .rgn-pills { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
+    .rgn-pill {
+      flex-shrink: 0; padding: 3px 9px; border-radius: 7px; font-size: 11px; font-weight: 800;
+      background: #000; border: 1px solid var(--border); color: var(--muted);
+    }
+    .rgn-pill.active { background: var(--gold-bright); color: #000; border-color: #fff; }
+
+    main { flex: 1; display: flex; flex-direction: column; width: 100%; max-width: 1280px; margin: 0 auto; padding: 10px 12px 24px; gap: 10px; }
+
+    /* BLOCO RETORNO DE PALCO */
+    .retorno-box {
+      background: radial-gradient(circle at top, #151520, #050508);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      border-radius: 18px;
+      padding: 18px 16px;
+      text-align: center;
+      display: flex; flex-direction: column; justify-content: center; gap: 10px;
+    }
+    .retorno-box.fullscreen-mode {
+      flex: 1;
+      min-height: 66vh;
+      padding: 28px 20px;
+    }
+    .ret-cur {
+      font-size: clamp(22px, 4.2vw, 48px);
+      font-weight: 900;
+      color: #ffffff;
+      line-height: 1.25;
+      white-space: pre-line;
+      text-shadow: 0 2px 16px rgba(0,0,0,0.9);
+    }
+    .retorno-box.compact .ret-cur {
+      font-size: clamp(18px, 2.6vw, 28px);
+    }
+    .ret-next {
+      font-size: clamp(14px, 2.2vw, 24px);
+      font-weight: 700;
+      color: #fcd34d;
+      opacity: 0.85;
+      white-space: pre-line;
+    }
+    .retorno-box.compact .ret-next {
+      font-size: clamp(12px, 1.6vw, 16px);
+    }
+
+    /* CHARTBUILDER CIFRA */
+    .cb-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 8px;
+      flex: 1;
+    }
+    .cb-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+      padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    }
+    .cb-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .btn-sm {
+      background: #000; border: 1px solid var(--border); color: #e2e8f0;
+      padding: 5px 9px; border-radius: 8px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .btn-sm.active { background: var(--gold-bright); color: #000; border-color: #fff; }
+    .sel-sm {
+      background: #000; border: 1px solid var(--border); color: var(--gold-bright);
+      padding: 5px 7px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    }
+    .song-map { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; }
+    .map-pill {
+      flex-shrink: 0; padding: 3px 8px; border-radius: 6px; font-size: 10px; font-weight: 800;
+      background: #12121b; border: 1px solid #2e2e3d; color: #cbd5e1; cursor: pointer;
+    }
+    .map-pill.active { background: var(--gold-bright); color: #000; border-color: #fff; }
+    .chord-view {
+      background: #000;
+      border: 1px solid #1f1f2a;
+      border-radius: 12px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 15px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      overflow-y: auto;
+      max-height: 70vh;
+      color: #f1f5f9;
+    }
+    .ch-chord { color: #ef4444; font-weight: 900; }
+    .ch-nash { color: #38bdf8; font-weight: 900; }
+    .ch-sec {
+      display: inline-block; margin-top: 10px; padding: 2px 8px; border-radius: 6px;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #34d399; font-weight: 900; text-transform: uppercase;
+    }
+    .ch-sec.active-sec {
+      background: #facc15; color: #000; border-color: #fff; box-shadow: 0 0 12px rgba(250, 204, 21, 0.5);
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span id="conn-dot" class="dot"></span>
+      <span class="title">DOXA BANDA</span>
+      <span id="song-name-pill" class="song-pill">Conectando ao REAPER...</span>
+    </div>
+    <div class="mode-group">
+      <button type="button" id="m-split" class="mode-btn active" onclick="setBandViewMode('split')">📱 Dividido</button>
+      <button type="button" id="m-chord" class="mode-btn" onclick="setBandViewMode('chord')">🎸 Só Cifra</button>
+      <button type="button" id="m-retorno" class="mode-btn" onclick="setBandViewMode('retorno')">🎤 Só Retorno</button>
+    </div>
+    <span id="live-clock" class="clock-pill">00:00</span>
+  </header>
+
+  <div class="rgn-bar">
+    <div class="rgn-top">
+      <div>
+        <span id="rgn-cur" class="rgn-now">Aguardando Região...</span>
+        <span id="rgn-next" class="rgn-next" style="margin-left:10px;"></span>
+      </div>
+      <span id="rgn-rem" class="rgn-rem">-00:00</span>
+    </div>
+    <div class="prog-track"><div id="rgn-prog" class="prog-fill"></div></div>
+    <div id="rgn-pills" class="rgn-pills"></div>
+  </div>
+
+  <main>
+    <!-- PAINEL DE RETORNO DE PALCO -->
+    <section id="sec-retorno" class="retorno-box compact">
+      <div id="ret-cur" class="ret-cur">Aguardando letra do REAPER...</div>
+      <div id="ret-next" class="ret-next"></div>
+    </section>
+
+    <!-- PAINEL DE CIFRA CHARTBUILDER -->
+    <section id="sec-chord" class="cb-card">
+      <div class="cb-toolbar">
+        <div class="cb-group">
+          <button type="button" id="cb-chords" class="btn-sm active" onclick="setChartMode('chords')">🎸 Cifra</button>
+          <button type="button" id="cb-nash" class="btn-sm" onclick="setChartMode('nashville')">🔢 Nashville</button>
+          <button type="button" id="cb-lyrics" class="btn-sm" onclick="setChartMode('lyrics')">🎤 Só Letra</button>
+          <select id="cb-capo" class="sel-sm" onchange="setCapo(this.value)" title="Capotraste individual deste aparelho">
+            <option value="0">Capo: 0</option>
+            <option value="1">Capo 1</option>
+            <option value="2">Capo 2</option>
+            <option value="3">Capo 3</option>
+            <option value="4">Capo 4</option>
+            <option value="5">Capo 5</option>
+            <option value="6">Capo 6</option>
+            <option value="7">Capo 7</option>
+          </select>
+        </div>
+        <div class="cb-group">
+          <button type="button" class="btn-sm" onclick="shiftKey(-1)">Tom -</button>
+          <span id="tom-lbl" class="btn-sm" style="color:var(--gold-bright);cursor:default;">Orig.</span>
+          <button type="button" class="btn-sm" onclick="shiftKey(1)">Tom +</button>
+          <button type="button" class="btn-sm" onclick="changeFont(-1)">A-</button>
+          <button type="button" class="btn-sm" onclick="changeFont(1)">A+</button>
+          <button type="button" id="btn-cols" class="btn-sm" onclick="toggleCols()">1 Col</button>
+          <button type="button" id="btn-follow" class="btn-sm active" onclick="toggleFollow()">⚡ Auto-Região</button>
+          <input type="file" id="band-txt-file" accept=".txt,text/plain" style="display:none;" onchange="loadManualTxt(this)" />
+          <button type="button" class="btn-sm" onclick="document.getElementById('band-txt-file').click()" title="Carregar cifra .txt local">📂</button>
+        </div>
+      </div>
+      <div id="song-map" class="song-map hidden"></div>
+      <div id="chord-view" class="chord-view">Aguardando cifra .TXT do REAPER (ou toque em 📂 para carregar)...</div>
+    </section>
+  </main>
+
+  <script>
+    const NOTES_SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+    const NOTES_FLAT  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+    const ENHARMONIC  = { 'B#':'C', 'E#':'F', 'Cb':'B', 'Fb':'E' };
+    const NASH_SCALE  = ['1','b2','2','b3','3','4','#4','5','b6','6','b7','7'];
+
+    let viewMode = localStorage.getItem('doxa_banda_view') || 'split';
+    let chartMode = localStorage.getItem('doxa_banda_cbmode') || 'chords';
+    let capo = Number(localStorage.getItem('doxa_banda_capo') || 0);
+    let semiShift = 0;
+    let fontPx = Number(localStorage.getItem('doxa_banda_font') || 15);
+    let twoCols = localStorage.getItem('doxa_banda_cols') === '1';
+    let followRegion = true;
+
+    let regions = [];
+    let playPos = 0;
+    let isPlaying = false;
+    let rawChordTxt = '';
+    let lastLuaChordRaw = '';
+    let baseSongKey = 'C';
+    let activeSongTitle = '';
+    let lastSyncedRgnKey = '';
+    let pollTick = 0;
+    let pollErrors = 0;
+
+    function fmtMmSs(sec) {
+      if (!sec || isNaN(sec) || sec < 0) return '00:00';
+      const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function noteIdx(n) {
+      const c = ENHARMONIC[n] || n;
+      let i = NOTES_SHARP.indexOf(c);
+      return i >= 0 ? i : NOTES_FLAT.indexOf(c);
+    }
+
+    function transposeNote(n, semi) {
+      const i = noteIdx(n);
+      if (i < 0) return n;
+      const ni = (i + (semi % 12) + 12) % 12;
+      const useFlat = n.includes('b') || [1, 3, 8, 10].includes(ni);
+      return useFlat ? NOTES_FLAT[ni] : NOTES_SHARP[ni];
+    }
+
+    function transposeChord(tok, semi) {
+      if (!tok || !semi) return tok;
+      return String(tok).replace(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/, (f, r, suf, b) => {
+        const nr = transposeNote(r, semi);
+        const nb = b ? '/' + transposeNote(b.slice(1), semi) : '';
+        return nr + (suf || '') + nb;
+      });
+    }
+
+    function chordToNashville(tok, effKey) {
+      const m = String(effKey || 'C').match(/^([A-G][#b]?)/);
+      const rIdx = m ? noteIdx(m[1]) : 0;
+      return String(tok).replace(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/, (f, r, suf, b) => {
+        const i = noteIdx(r);
+        if (i < 0) return f;
+        const deg = NASH_SCALE[(i - rIdx + 12) % 12];
+        let bStr = '';
+        if (b) {
+          const bi = noteIdx(b.slice(1));
+          if (bi >= 0) bStr = '/' + NASH_SCALE[(bi - rIdx + 12) % 12];
+        }
+        return deg + (suf || '') + bStr;
+      });
+    }
+
+    function isChordTok(w) {
+      let c = String(w || '').trim().replace(/^[,.;:|~()-]+|[,.;:|~()-]+$/g, '');
+      if (!c) return false;
+      return /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º|7M|7\+)?(?:2|4|5|6|7|9|11|13|M|m|maj|sus|add|dim|aug|\+|-|°|º)*(?:\((?:[#b+-]?(?:\d+|add\d+|sus\d+|maj\d+|M|dim|aug)|\/|\s|,)+\))?(?:\/[A-G][#b]?)?$/.test(c);
+    }
+
+    function isChordLn(line) {
+      const tr = String(line || '').trim().replace(/\[.*?\]|\(\s*\d+\s*x\s*\)/gi, ' ').replace(/[|~–—]/g, ' ').replace(/\s+-\s+/g, ' ').trim();
+      if (!tr) return false;
+      const toks = tr.split(/\s+/).filter(Boolean);
+      return toks.length > 0 && (toks.filter(isChordTok).length / toks.length) >= 0.6;
+    }
+
+    function normSec(str) {
+      return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+    }
+
+    function setBandViewMode(m) {
+      viewMode = m;
+      try { localStorage.setItem('doxa_banda_view', m); } catch (e) {}
+      ['split', 'chord', 'retorno'].forEach(k => document.getElementById('m-' + k)?.classList.toggle('active', k === m));
+      const ret = document.getElementById('sec-retorno');
+      const ch = document.getElementById('sec-chord');
+      ret.classList.toggle('hidden', m === 'chord');
+      ch.classList.toggle('hidden', m === 'retorno');
+      ret.classList.toggle('fullscreen-mode', m === 'retorno');
+      ret.classList.toggle('compact', m === 'split');
+    }
+
+    function setChartMode(m) {
+      chartMode = m;
+      try { localStorage.setItem('doxa_banda_cbmode', m); } catch (e) {}
+      document.getElementById('cb-chords')?.classList.toggle('active', m === 'chords');
+      document.getElementById('cb-nash')?.classList.toggle('active', m === 'nashville');
+      document.getElementById('cb-lyrics')?.classList.toggle('active', m === 'lyrics');
+      renderChords();
+    }
+
+    function setCapo(v) {
+      capo = Math.max(0, Math.min(7, Number(v) || 0));
+      try { localStorage.setItem('doxa_banda_capo', String(capo)); } catch (e) {}
+      renderChords();
+    }
+
+    function shiftKey(d) { semiShift += d; renderChords(); }
+    function changeFont(d) {
+      fontPx = Math.max(11, Math.min(28, fontPx + d));
+      try { localStorage.setItem('doxa_banda_font', String(fontPx)); } catch (e) {}
+      renderChords();
+    }
+    function toggleCols() {
+      twoCols = !twoCols;
+      try { localStorage.setItem('doxa_banda_cols', twoCols ? '1' : '0'); } catch (e) {}
+      document.getElementById('btn-cols').textContent = twoCols ? '2 Cols' : '1 Col';
+      renderChords();
+    }
+    function toggleFollow() {
+      followRegion = !followRegion;
+      document.getElementById('btn-follow')?.classList.toggle('active', followRegion);
+    }
+
+    function loadManualTxt(input) {
+      if (!input.files || !input.files[0]) return;
+      const r = new FileReader();
+      r.onload = (ev) => { rawChordTxt = String(ev.target.result || ''); detectKeyFromTxt(); renderChords(); };
+      r.readAsText(input.files[0], 'utf-8');
+      input.value = '';
+    }
+
+    function detectKeyFromTxt() {
+      const m = rawChordTxt.match(/Tom\s*:\s*([A-G][#b]?m?)/i) || activeSongTitle.match(/\(([A-G][#b]?m?)\)/i);
+      baseSongKey = m ? m[1] : 'C';
+    }
+
+    function renderChords() {
+      const view = document.getElementById('chord-view');
+      const mapEl = document.getElementById('song-map');
+      const tomLbl = document.getElementById('tom-lbl');
+      const effKey = transposeChord(baseSongKey, semiShift);
+      if (tomLbl) {
+        tomLbl.textContent = (semiShift === 0 && capo === 0)
+          ? effKey
+          : `${effKey}${capo > 0 && chartMode === 'chords' ? ' (Capo ' + capo + ': ' + transposeChord(effKey, -capo) + ')' : ''}`;
+      }
+      if (!rawChordTxt.trim()) {
+        view.textContent = 'Aguardando cifra .TXT do REAPER para esta música (ou toque em 📂 para carregar).';
+        mapEl.classList.add('hidden');
+        return;
+      }
+
+      const displayShift = (chartMode === 'chords' && capo > 0) ? (semiShift - capo) : semiShift;
+      const isNash = chartMode === 'nashville';
+      const isLyr = chartMode === 'lyrics';
+      const secRe = /^(\[.*?\]|(?:intro|introducao|verso|verse|estrofe|primeira\s+parte|segunda\s+parte|terceira\s+parte|pre[\s-]*refrao|pre[\s-]*coro|refrao|coro|ponte|bridge|instrumental|solo|interludio|espontaneo|final|outro)(?:\s*\d+|\s+final|\s*\(.*?\))?\s*:?)$/i;
+
+      const secs = [];
+      let secIdx = 0;
+      const htmlLines = rawChordTxt.replace(/\r\n/g, '\n').split('\n').map(line => {
+        const esc = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const plainSec = line.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (secRe.test(plainSec)) {
+          const clean = esc.replace(/[\[\]:]/g, '').trim();
+          const n = normSec(clean);
+          const id = 'bsec_' + (secIdx++);
+          secs.push({ id, label: clean, norm: n });
+          return `<span id="${id}" class="ch-sec" data-sec-norm="${n}">${clean}</span>`;
+        }
+        if (isChordLn(line)) {
+          if (isLyr) return null;
+          return esc.replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],/|-])/g, m => {
+            if (!isChordTok(m)) return m;
+            const tr = transposeChord(m, isNash ? semiShift : displayShift);
+            return isNash ? `<span class="ch-nash">${chordToNashville(tr, effKey)}</span>` : `<span class="ch-chord">${tr}</span>`;
+          });
+        }
+        return esc;
+      }).filter(x => x !== null).join('\n');
+
+      view.style.fontSize = fontPx + 'px';
+      view.style.columnCount = twoCols ? '2' : '1';
+      view.style.columnGap = '2rem';
+      view.innerHTML = htmlLines;
+
+      if (secs.length) {
+        mapEl.classList.remove('hidden');
+        mapEl.innerHTML = secs.map(s => `<button type="button" class="map-pill" data-map-norm="${s.norm}" onclick="document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'center'})">${s.label}</button>`).join('');
+      } else {
+        mapEl.classList.add('hidden');
+      }
+    }
+
+    function syncChordToActiveRegion(rgnName) {
+      if (!followRegion || !rgnName) return;
+      const target = normSec(rgnName.replace(/^\d+\.\s*/, ''));
+      if (!target || target === lastSyncedRgnKey) return;
+      lastSyncedRgnKey = target;
+
+      let matchedEl = null;
+      document.querySelectorAll('#chord-view .ch-sec').forEach(el => {
+        const n = el.getAttribute('data-sec-norm') || '';
+        const hit = n === target || n.includes(target) || target.includes(n);
+        el.classList.toggle('active-sec', hit);
+        if (hit && !matchedEl) matchedEl = el;
+      });
+      document.querySelectorAll('#song-map .map-pill').forEach(btn => {
+        const n = btn.getAttribute('data-map-norm') || '';
+        btn.classList.toggle('active', n === target || n.includes(target) || target.includes(n));
+      });
+      if (matchedEl) matchedEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function getCurrentRegionIndex() {
+      if (!regions.length) return -1;
+      for (let i = 0; i < regions.length; i++) {
+        if (playPos >= regions[i].start - 0.05 && playPos <= regions[i].end + 0.05) return i;
+      }
+      for (let i = regions.length - 1; i >= 0; i--) {
+        if (playPos >= regions[i].start) return i;
+      }
+      return 0;
+    }
+
+    function updateRegionsUi() {
+      const curIdx = getCurrentRegionIndex();
+      const cur = curIdx >= 0 ? regions[curIdx] : null;
+      const nxt = (curIdx >= 0 && curIdx < regions.length - 1) ? regions[curIdx + 1] : null;
+
+      document.getElementById('rgn-cur').textContent = cur ? cur.name : (activeSongTitle || 'Sem regiões');
+      document.getElementById('rgn-next').textContent = nxt ? ('Próx: ' + nxt.name) : '';
+
+      const remEl = document.getElementById('rgn-rem');
+      let pct = 0;
+      if (cur && cur.end > cur.start) {
+        const rem = Math.max(0, cur.end - playPos);
+        pct = Math.max(0, Math.min(100, ((playPos - cur.start) / (cur.end - cur.start)) * 100));
+        remEl.textContent = '-' + fmtMmSs(rem);
+        remEl.classList.toggle('warn', isPlaying && rem > 0 && rem <= 5.2);
+      } else {
+        remEl.textContent = '-00:00';
+        remEl.classList.remove('warn');
+      }
+      document.getElementById('rgn-prog').style.width = pct.toFixed(1) + '%';
+
+      const pillsEl = document.getElementById('rgn-pills');
+      pillsEl.innerHTML = regions.map((r, i) => `<span class="rgn-pill ${i === curIdx ? 'active' : ''}">${r.name}</span>`).join('');
+      if (cur) syncChordToActiveRegion(cur.name);
+    }
+
+    function parseReaper(txt) {
+      document.getElementById('conn-dot').className = 'dot';
+      const lines = txt.split('\n');
+      let readingRegions = false;
+      const newRegions = [];
+
+      for (const line of lines) {
+        const p = line.split('\t');
+        if (p[0] === 'TRANSPORT') {
+          isPlaying = (p[1] === '1');
+          playPos = parseFloat(p[2]) || 0;
+          document.getElementById('live-clock').textContent = fmtMmSs(playPos);
+        } else if (p[0] === 'REGION_LIST') {
+          readingRegions = true;
+        } else if (p[0] === 'REGION_LIST_END') {
+          readingRegions = false;
+          regions = newRegions;
+        } else if (readingRegions && p[0] === 'REGION') {
+          newRegions.push({ name: p[1] || ('Região ' + p[2]), start: parseFloat(p[3]) || 0, end: parseFloat(p[4]) || 0 });
+        } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST') {
+          const key = p[2], val = p.slice(3).join('\t');
+          if (key === 'TABS' && val) {
+            const tabParts = val.split(';;').filter(Boolean);
+            for (const tp of tabParts) {
+              const [idx, isAct, name] = tp.split('|');
+              if (isAct === '1' && name) {
+                activeSongTitle = name;
+                document.getElementById('song-name-pill').textContent = name;
+              }
+            }
+          } else if (key === 'LYRICS') {
+            const parts = val.split('|||');
+            const cur = (parts[0] || '').replace(/\\n/g, '\n').trim();
+            const nxt = (parts[1] || '').replace(/\\n/g, '\n').trim();
+            document.getElementById('ret-cur').textContent = cur || '—';
+            document.getElementById('ret-next').textContent = nxt ? ('Próx: ' + nxt) : '';
+          } else if (key === 'CHORD_TXT' && val && val !== lastLuaChordRaw) {
+            lastLuaChordRaw = val;
+            try {
+              const decoded = decodeURIComponent(val);
+              if (decoded && decoded.trim()) {
+                rawChordTxt = decoded;
+                semiShift = 0;
+                lastSyncedRgnKey = '';
+                detectKeyFromTxt();
+                renderChords();
+              }
+            } catch (e) {
+              rawChordTxt = val.replace(/\\n/g, '\n');
+              semiShift = 0;
+              lastSyncedRgnKey = '';
+              detectKeyFromTxt();
+              renderChords();
+            }
+          }
+        }
+      }
+      updateRegionsUi();
+    }
+
+    function pollLoop() {
+      pollTick++;
+      const req = (pollTick % 4 === 1)
+        ? '/_/TRANSPORT;REGION;GET/EXTSTATE/DOXA_PLAYLIST/TABS;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS;GET/EXTSTATE/DOXA_PLAYLIST/CHORD_TXT'
+        : '/_/TRANSPORT;GET/EXTSTATE/DOXA_PLAYLIST/LYRICS';
+      fetch(req, { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+        .then(txt => { pollErrors = 0; parseReaper(txt); })
+        .catch(() => {
+          pollErrors++;
+          if (pollErrors >= 3) {
+            document.getElementById('conn-dot').className = 'dot offline';
+            document.getElementById('song-name-pill').textContent = 'Desconectado do REAPER';
+          }
+        })
+        .finally(() => setTimeout(pollLoop, 250));
+    }
+
+    // Init
+    document.getElementById('cb-capo').value = String(capo);
+    document.getElementById('btn-cols').textContent = twoCols ? '2 Cols' : '1 Col';
+    setBandViewMode(viewMode);
+    setChartMode(chartMode);
+    pollLoop();
+  </script>
+</body>
+</html>

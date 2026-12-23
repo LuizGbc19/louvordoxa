@@ -1356,6 +1356,105 @@
     function changePage(d) { currentPage += d; renderSongs(); window.scrollTo({ top: 0 }); }
     function changePageSize() { pageSize = Number(document.getElementById("page-size-select").value) || 40; currentPage = 1; renderSongs(); }
 
+    let songBankViewMode = localStorage.getItem("doxa_song_bank_view") || "cards";
+
+    function setSongBankViewMode(mode) {
+      songBankViewMode = (mode === "table") ? "table" : "cards";
+      try { localStorage.setItem("doxa_song_bank_view", songBankViewMode); } catch (e) {}
+      applySongBankViewToggleUi();
+      renderSongs();
+    }
+
+    function applySongBankViewToggleUi() {
+      const isCards = songBankViewMode !== "table";
+      const bCards = document.getElementById("btn-bank-view-cards");
+      const bTable = document.getElementById("btn-bank-view-table");
+      const grid = document.getElementById("songs-cards-grid");
+      const mob = document.getElementById("songs-mobile-cards");
+      const tbl = document.getElementById("songs-table-wrap");
+
+      if (bCards) bCards.className = isCards
+        ? "px-2 py-1 rounded-md bg-amber-500 text-black font-black text-[11px] flex items-center gap-1 transition"
+        : "px-2 py-1 rounded-md text-slate-400 hover:text-white font-bold text-[11px] flex items-center gap-1 transition";
+      if (bTable) bTable.className = !isCards
+        ? "px-2 py-1 rounded-md bg-amber-500 text-black font-black text-[11px] flex items-center gap-1 transition"
+        : "px-2 py-1 rounded-md text-slate-400 hover:text-white font-bold text-[11px] flex items-center gap-1 transition";
+
+      if (grid) grid.classList.toggle("hidden", !isCards);
+      if (mob) mob.classList.add("hidden");
+      if (tbl) tbl.classList.toggle("hidden", isCards);
+    }
+
+    function openSongDetailsModal(songId) {
+      const s = songs.find(x => Number(x.id) === Number(songId));
+      if (!s) return;
+      const c = getResolvedSongDetails(s);
+      const modal = document.getElementById("song-details-modal");
+      if (!modal) return;
+
+      document.getElementById("sdm-title").textContent = s.musica || "Música";
+      document.getElementById("sdm-author").textContent = s.autor || "DOXA";
+      document.getElementById("sdm-tom").textContent = "Tom: " + (s.tom || "-");
+      const bpmEl = document.getElementById("sdm-bpm");
+      if (bpmEl) {
+        bpmEl.textContent = s.tempo ? (/bpm/i.test(s.tempo) ? s.tempo : s.tempo + " BPM") : "Sem BPM";
+        bpmEl.classList.toggle("hidden", !s.tempo);
+      }
+      const difEl = document.getElementById("sdm-dif");
+      if (difEl) {
+        difEl.textContent = s.dificuldade || "";
+        difEl.classList.toggle("hidden", !s.dificuldade);
+      }
+      document.getElementById("sdm-vezes").textContent = `${s.vezes || 0}x cantada`;
+
+      const tagsWrap = document.getElementById("sdm-tags-wrap");
+      const tags = parseTags(s.categoria);
+      tagsWrap.innerHTML = tags.length
+        ? tags.map(t => `<span class="text-[11px] px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 font-bold">${t}</span>`).join("")
+        : `<span class="text-[11px] text-slate-500">Sem categorias</span>`;
+
+      const refBox = document.getElementById("sdm-ref-box");
+      const refText = document.getElementById("sdm-ref-text");
+      if (s.ref && s.ref.trim() && s.ref.trim() !== "-") {
+        refText.textContent = s.ref;
+        refBox.classList.remove("hidden");
+      } else {
+        refBox.classList.add("hidden");
+      }
+
+      const chk = document.getElementById("sdm-caderno-chk");
+      if (chk) {
+        chk.checked = (typeof cadernoSelectedSongIds !== "undefined") && cadernoSelectedSongIds.has(Number(s.id));
+        chk.onchange = () => {
+          if (typeof toggleCadernoSongSelection === "function") toggleCadernoSongSelection(s.id, chk.checked);
+          document.querySelectorAll(`.caderno-song-chk[data-song-id="${s.id}"]`).forEach(el => { el.checked = chk.checked; });
+        };
+      }
+
+      const isCached = offlineSavedChordKeys.has("chordText_v2_" + normalizeSongKey(s.musica)) || offlineSavedChordKeys.has(normalizeSongKey(s.musica));
+      document.getElementById("sdm-primary-actions").innerHTML = `
+        <button type="button" onclick="closeSongDetailsModal(); openSongFromBankInStageMode(${s.id});" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow">
+          <i class="fa-solid fa-guitar"></i><span>Modo Palco${isCached ? " ✓" : ""}</span>
+        </button>
+        <button type="button" onclick="gerarPdfDoxaIndividual(${s.id}, 0)" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black flex items-center justify-center gap-1.5 shadow">
+          <i class="fa-solid fa-file-pdf"></i><span>PDF DOXA</span>
+        </button>`;
+
+      document.getElementById("sdm-secondary-actions").innerHTML = `
+        ${c.audio ? `<a href="${c.audio}" target="_blank" class="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-brands fa-youtube"></i><span>YouTube</span></a>` : ""}
+        ${c.cifra ? `<a href="${c.cifra}" target="_blank" class="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-guitar"></i><span>Cifra Club</span></a>` : ""}
+        ${c.letra ? `<a href="${c.letra}" target="_blank" class="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/30 border border-cyan-500/30 text-cyan-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-file-lines"></i><span>Letra</span></a>` : ""}
+        ${isAdmin ? `<button type="button" onclick="closeSongDetailsModal(); openSongModal(${s.id});" class="ml-auto px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-pen"></i><span>Editar</span></button><button type="button" onclick="closeSongDetailsModal(); deleteSong(${s.id});" class="px-3 py-1.5 rounded-xl bg-rose-600/20 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-trash"></i><span>Excluir</span></button>` : ""}`;
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeSongDetailsModal() {
+      const modal = document.getElementById("song-details-modal");
+      if (modal) { modal.classList.add("hidden"); modal.classList.remove("flex"); }
+    }
+
     function renderSongs() {
       populateFilterOptions();
       const q = document.getElementById("search-input").value.toLowerCase().trim();
@@ -1394,6 +1493,26 @@
       document.getElementById("pagination-current").textContent = `${currentPage}/${totalPages}`;
       document.getElementById("btn-prev-page").disabled = currentPage <= 1;
       document.getElementById("btn-next-page").disabled = currentPage >= totalPages;
+
+      applySongBankViewToggleUi();
+      const cardsGridEl = document.getElementById("songs-cards-grid");
+      if (cardsGridEl) {
+        cardsGridEl.innerHTML = pageItems.map(s => {
+          const isCached = offlineSavedChordKeys.has("chordText_v2_" + normalizeSongKey(s.musica)) || offlineSavedChordKeys.has(normalizeSongKey(s.musica));
+          const isSelCad = (typeof cadernoSelectedSongIds !== "undefined") && cadernoSelectedSongIds.has(Number(s.id));
+          return `
+            <div onclick="openSongDetailsModal(${s.id})" class="group bg-slate-900 hover:bg-slate-800/90 border ${isSelCad ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-slate-800 hover:border-amber-500/50'} rounded-2xl p-3.5 cursor-pointer transition shadow-md flex items-start justify-between gap-2.5">
+              <div class="flex items-start gap-2.5 min-w-0 flex-1">
+                <input type="checkbox" data-song-id="${s.id}" ${isSelCad ? "checked" : ""} onclick="event.stopPropagation()" onchange="if(typeof toggleCadernoSongSelection==='function') toggleCadernoSongSelection(${s.id}, this.checked); renderSongs();" title="Selecionar para o Caderno de Ensaio" class="caderno-song-chk mt-1 w-4 h-4 accent-amber-500 rounded cursor-pointer shrink-0" />
+                <div class="min-w-0 flex-1">
+                  <h3 class="font-extrabold text-white group-hover:text-amber-300 text-sm leading-snug truncate transition">${s.musica}</h3>
+                  <p class="text-xs text-slate-400 truncate mt-0.5">${s.autor || "DOXA"}${isCached ? ' <span class="text-emerald-400 font-bold" title="Disponível offline">• Offline</span>' : ""}</p>
+                </div>
+              </div>
+              <span class="px-2.5 py-1 rounded-xl bg-black border border-amber-500/35 text-amber-300 font-black text-xs shrink-0">${s.tom || "-"}</span>
+            </div>`;
+        }).join("") || `<div class="col-span-full text-center py-10 text-xs text-slate-500">Nenhuma música encontrada com esses filtros.</div>`;
+      }
 
       document.getElementById("songs-mobile-cards").innerHTML = pageItems.map(s => {
         const c = getResolvedSongDetails(s), sM = String(c.musica).replace(/'/g, "\\'"), sA = String(c.autor || "").replace(/'/g, "\\'");
@@ -8262,6 +8381,9 @@
               <button type="button" onclick="loadMedleysFromDrive(true)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold flex items-center gap-1.5">
                 <i class="fa-solid fa-arrows-rotate" id="medleys-sync-icon"></i><span>Sincronizar</span>
               </button>
+              <button type="button" onclick="openActiveMedleyInVsSetlist()" class="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow" title="Carrega as músicas deste medley no Setlist ao vivo do DOXA VS">
+                <i class="fa-solid fa-sliders"></i><span>Abrir no DOXA VS</span>
+              </button>
               <button type="button" onclick="startNewMedleyDraft()" class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-extrabold flex items-center gap-1.5 shadow">
                 <i class="fa-solid fa-plus"></i><span>Novo Medley</span>
               </button>
@@ -8625,6 +8747,7 @@
                 <div class="min-w-0">
                   <span class="text-xs sm:text-sm font-extrabold text-white truncate block">${b.musica}</span>
                   <span class="text-[10px] text-slate-400">Orig: ${b.origKey} → <strong class="text-amber-300">${resultingKey}</strong> (${b.semitones > 0 ? '+' + b.semitones : b.semitones} st) • ${b.origBpm} BPM</span>
+                  ${Math.abs(b.semitones || 0) > 3 ? `<div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold"><i class="fa-solid fa-triangle-exclamation"></i><span>Acima de ±3 semitons (${b.semitones > 0 ? '+' + b.semitones : b.semitones} st): risco de distorção no áudio — prefira tom intermediário ou transição com Pad.</span></div>` : ""}
                 </div>
               </div>
               <div class="flex items-center gap-1">
@@ -8704,6 +8827,42 @@
     // ============================================================================
     // MOTOR .RPP DE MEDLEY (SOFFS + LENGTH + PLAYRATE ELASTIQUE PRO + PAD BRIDGE)
     // ============================================================================
+    async function openActiveMedleyInVsSetlist() {
+      if (!activeMedley || !Array.isArray(activeMedley.blocks) || activeMedley.blocks.length === 0) {
+        alert("Adicione pelo menos 1 música ao Medley primeiro.");
+        return;
+      }
+      if (vsFolders.length === 0) await loadVsFolders(false);
+      const setItems = activeMedley.blocks.map((b, idx) => {
+        const effTom = transposeChordToken(b.origKey || "C", b.semitones || 0);
+        const ref = b.folderRef && !String(b.folderRef).startsWith("LOCAL::")
+          ? b.folderRef
+          : findBestFolderMatch(b.musica, b.autor || "", vsFolders);
+        const fObj = vsFolders.find(f => f.folderRef === ref);
+        return {
+          ordem: idx + 1,
+          musica: b.musica,
+          autor: b.autor || "",
+          tom: effTom,
+          tempo: String(b.origBpm || 120),
+          momento: "Medley",
+          folderRef: fObj ? fObj.folderRef : "",
+          folderName: fObj ? fObj.nome : b.musica
+        };
+      });
+      const firstValid = setItems.find(x => x.folderRef);
+      if (!firstValid) {
+        alert("Nenhuma música deste medley possui pasta VS vinculada no Google Drive.");
+        return;
+      }
+      switchTab("vs");
+      if (typeof window.doxaVsLoadCustomSetlist === "function") {
+        window.doxaVsLoadCustomSetlist(setItems, activeMedley.nome || "Medley");
+      } else {
+        window.selectVsSongFolder(firstValid.folderRef, firstValid.folderName);
+      }
+    }
+
     async function exportActiveMedleyToReaper(downloadOffline = false) {
       if (!activeMedley || !activeMedley.blocks || activeMedley.blocks.length === 0) {
         alert("Adicione músicas ao medley primeiro.");

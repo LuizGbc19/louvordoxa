@@ -396,10 +396,17 @@
         <button class="btn btn-gold" id="btn-play" onclick="sendCmd('1007')">▶ PLAY</button>
         <button class="btn" id="btn-pause" onclick="sendCmd('1008')">❚❚ PAUSE</button>
         <button class="btn" id="btn-stop" onclick="sendCmd('1016')">■ STOP</button>
-        <button class="btn" id="btn-fadeout" onclick="triggerFadeOut5s()">↘ FADE OUT (5s)</button>
+        <button class="btn" id="btn-fade-band" onclick="triggerBandFade5s()" style="border-color:rgba(16,185,129,0.5);color:#34d399;" title="Baixa só a banda em 5s, mantendo Click, Guia e Continuous Pad">↘ FADE BANDA</button>
+        <button class="btn" id="btn-fadeout" onclick="triggerFadeOut5s()">↘ FADE TUDO</button>
         <button class="btn" onclick="sendCmd('40042')">|◀ INÍCIO</button>
         <button class="btn" id="btn-repeat" onclick="toggleLoop()">⟳ LOOP</button>
         <button class="btn" id="btn-loop-rgn" onclick="loopCurrentRegion()">⟳ LOOP REGIÃO</button>
+        <button class="btn" id="btn-quantize-rgn" onclick="toggleRemoteQuantizeJump()" style="border-color:var(--gold-bright);color:var(--gold-bright);" title="Aguarda a virada do compasso no REAPER antes de pular de Região">🎯 COMPASSO: ON</button>
+        <button class="btn" onclick="openBandLinkQrModal()" style="border-color:rgba(56,189,248,0.5);color:#38bdf8;" title="Compartilhar link/QR Code de Retorno + Cifra para a banda">👥 LINK BANDA</button>
+      </div>
+      <div id="remote-pending-jump-bar" style="display:none;margin-top:8px;padding:7px 10px;border-radius:10px;background:rgba(250,204,21,0.16);border:1px solid #facc15;color:#fde68a;font-size:12px;font-weight:800;align-items:center;justify-content:space-between;gap:8px;">
+        <span id="remote-pending-jump-txt">⏭ Pulo agendado para o próximo compasso...</span>
+        <button type="button" class="mini-btn" onclick="cancelRemotePendingJump()">Cancelar</button>
       </div>
       <div class="time-monitor-box">
         <div class="tm-block" id="tm-rgn-block">
@@ -447,6 +454,14 @@
               <button class="mini-btn" onclick="shiftRemoteChordKey(-1)" title="Baixar meio tom">Tom -</button>
               <span class="beat-display" id="chord-shift-lbl">Original</span>
               <button class="mini-btn" onclick="shiftRemoteChordKey(1)" title="Subir meio tom">Tom +</button>
+              <button class="mini-btn" id="rcb-chords" onclick="setRemoteChartMode('chords')" style="border-color:var(--gold-bright);color:var(--gold-bright);">🎸 Cifra</button>
+              <button class="mini-btn" id="rcb-nash" onclick="setRemoteChartMode('nashville')">🔢 Nashville</button>
+              <button class="mini-btn" id="rcb-lyrics" onclick="setRemoteChartMode('lyrics')">🎤 Só Letra</button>
+              <select id="rcb-capo" onchange="setRemoteCapo(this.value)" class="mini-btn" style="background:#000;color:var(--gold-bright);" title="Modo Capotraste">
+                <option value="0">Capo: 0</option><option value="1">Capo 1</option><option value="2">Capo 2</option>
+                <option value="3">Capo 3</option><option value="4">Capo 4</option><option value="5">Capo 5</option>
+                <option value="6">Capo 6</option><option value="7">Capo 7</option>
+              </select>
               <button class="mini-btn" onclick="changeRemoteChordFont(-1)">A-</button>
               <button class="mini-btn" onclick="changeRemoteChordFont(1)">A+</button>
               <button class="mini-btn" id="btn-chord-scroll" onclick="toggleRemoteChordAutoScroll()">⇣ Scroll: OFF</button>
@@ -458,6 +473,7 @@
               <button class="mini-btn" onclick="pasteRemoteChordTxt()">📋 Colar Cifra</button>
             </div>
           </div>
+          <div id="remote-song-map" style="display:none;gap:5px;overflow-x:auto;padding:4px 0 6px;"></div>
           <div class="chord-viewer" id="remote-chord-viewer">Nenhuma cifra .TXT carregada para esta música. Coloque um arquivo .txt com o nome da música na pasta do projeto/Cifras ou toque em "📂 Abrir .TXT" / "📋 Colar Cifra".</div>
         </div>
       </div>
@@ -1802,6 +1818,266 @@
     loadHolyricsCfg();
     renderPlaylistTabs();
     pollLoop();
+
+    // =========================================================================
+    // DOXA v6.9.5 — PLAYBACK (FADE BANDA + LIVE REORDER NO COMPASSO + LOOP ∞)
+    //               + CHARTBUILDER (NASHVILLE / CAPO / SÓ LETRA / SONG MAP)
+    //               + QR CODE DO PALCO DA BANDA (doxa_banda.html)
+    // =========================================================================
+    let remoteQuantizeJump = true;
+    let remotePendingJump = null;     // { startSec, name, targetMeasure }
+    let remoteArmedLoopRgnIdx = null; // Infinite Loop Preset por Região
+    let remoteLastMeasureNum = 0;
+    let remoteBandFaded = false;
+    let remoteSavedBandVols = {};     // trackIdx -> vol
+    let remoteBandFadeTimer = null;
+
+    let remoteChartMode = localStorage.getItem('doxa_rem_cbmode') || 'chords';
+    let remoteCapo = Number(localStorage.getItem('doxa_rem_capo') || 0);
+    const REM_NASH_SCALE = ['1','b2','2','b3','3','4','#4','5','b6','6','b7','7'];
+
+    function isPadTrackName(name) {
+      const n = String(name || '').toLowerCase();
+      return n.includes('continuous') || /\bpad\b/.test(n);
+    }
+
+    function triggerBandFade5s() {
+      const btn = document.getElementById('btn-fade-band');
+      if (remoteBandFadeTimer) { clearInterval(remoteBandFadeTimer); remoteBandFadeTimer = null; }
+      if (!tracks || !tracks.length) { showMidiToast('Aguardando pistas do REAPER...'); return; }
+
+      if (!remoteBandFaded) {
+        remoteBandFaded = true;
+        remoteSavedBandVols = {};
+        const targets = tracks.filter(t => t.idx > 0 && !isClickGuideTrackName(t.name) && !isAutomationTrackName(t.name) && !isPadTrackName(t.name));
+        targets.forEach(t => { remoteSavedBandVols[t.idx] = t.vol; });
+        let step = 0;
+        const STEPS = 20; // 5s em passos de 250ms
+        remoteBandFadeTimer = setInterval(() => {
+          step++;
+          const factor = Math.max(0, 1 - (step / STEPS));
+          const cmds = targets.map(t => `SET/TRACK/${t.idx}/VOL/${(remoteSavedBandVols[t.idx] * factor).toFixed(4)}`).join(';');
+          if (cmds) sendCmd(cmds, false);
+          if (step >= STEPS) {
+            clearInterval(remoteBandFadeTimer);
+            remoteBandFadeTimer = null;
+            showMidiToast('↘ Banda em Fade Out (Click, Guia e Pad mantidos!)');
+          }
+        }, 250);
+        if (btn) { btn.style.background = '#10b981'; btn.style.color = '#000'; btn.textContent = '🔊 VOLTAR BANDA'; }
+      } else {
+        remoteBandFaded = false;
+        const entries = Object.entries(remoteSavedBandVols);
+        let step = 0;
+        const STEPS = 8; // 1.6s para voltar suavemente
+        remoteBandFadeTimer = setInterval(() => {
+          step++;
+          const factor = Math.min(1, step / STEPS);
+          const cmds = entries.map(([idx, origVol]) => `SET/TRACK/${idx}/VOL/${(Number(origVol) * factor).toFixed(4)}`).join(';');
+          if (cmds) sendCmd(cmds, false);
+          if (step >= STEPS) {
+            clearInterval(remoteBandFadeTimer);
+            remoteBandFadeTimer = null;
+            showMidiToast('🔊 Volume da banda restaurado!');
+          }
+        }, 200);
+        if (btn) { btn.style.background = ''; btn.style.color = '#34d399'; btn.textContent = '↘ FADE BANDA'; }
+      }
+    }
+
+    function toggleRemoteQuantizeJump() {
+      remoteQuantizeJump = !remoteQuantizeJump;
+      const b = document.getElementById('btn-quantize-rgn');
+      if (b) {
+        b.textContent = remoteQuantizeJump ? '🎯 COMPASSO: ON' : '🎯 COMPASSO: OFF';
+        b.style.borderColor = remoteQuantizeJump ? 'var(--gold-bright)' : '';
+        b.style.color = remoteQuantizeJump ? 'var(--gold-bright)' : '';
+      }
+    }
+
+    function cancelRemotePendingJump() {
+      remotePendingJump = null;
+      const bar = document.getElementById('remote-pending-jump-bar');
+      if (bar) bar.style.display = 'none';
+    }
+
+    function armRemoteLoopRegion(idx) {
+      remoteArmedLoopRgnIdx = (remoteArmedLoopRgnIdx === idx) ? null : idx;
+      if (remoteArmedLoopRgnIdx !== null && regions[idx]) {
+        showMidiToast('∞ Loop automático armado para: ' + regions[idx].name);
+      }
+      renderRegions();
+    }
+
+    function smartJumpToRegion(idx) {
+      const r = regions[idx];
+      if (!r) return;
+      if (isPlaying && remoteQuantizeJump && remoteLastMeasureNum > 0) {
+        remotePendingJump = { startSec: r.start, name: r.name, targetMeasure: remoteLastMeasureNum + 1 };
+        const bar = document.getElementById('remote-pending-jump-bar');
+        const txt = document.getElementById('remote-pending-jump-txt');
+        if (bar && txt) {
+          txt.textContent = `⏭ Agendado (Virada do Compasso ${remotePendingJump.targetMeasure}): ${r.name}`;
+          bar.style.display = 'flex';
+        }
+        return;
+      }
+      jumpToSec(r.start);
+    }
+
+    // Estende renderRegions para incluir botão ∞ (Infinite Loop Preset) e pulo inteligente no compasso
+    const _origRenderRegionsV695 = renderRegions;
+    renderRegions = function () {
+      _origRenderRegionsV695();
+      const curIdx = getCurrentRegionIndex();
+      // Checa se entrou na região com Loop Preset (∞) armado
+      if (isPlaying && remoteArmedLoopRgnIdx !== null && curIdx === remoteArmedLoopRgnIdx && regions[curIdx]) {
+        const r = regions[curIdx];
+        remoteArmedLoopRgnIdx = null;
+        sendCmd(`SET/EXTSTATE/DOXA_PLAYLIST/LOOP_RGN/${r.start.toFixed(4)}:${r.end.toFixed(4)}`, true);
+        showMidiToast('∞ Loop infinito ativado em: ' + r.name);
+      }
+      const pillsEl = document.getElementById('rgn-pills');
+      if (pillsEl) {
+        pillsEl.innerHTML = regions.map((r, i) => `
+          <div style="display:inline-flex;align-items:center;border-radius:8px;overflow:hidden;border:1px solid ${i === curIdx ? '#facc15' : '#2a2a38'};flex-shrink:0;">
+            <button class="region-pill ${i === curIdx ? 'active' : ''}" style="border:0;border-radius:0;" onclick="smartJumpToRegion(${i})">${r.name}</button>
+            <button type="button" onclick="armRemoteLoopRegion(${i})" title="Infinite Loop Preset: arma loop automático ao chegar nesta região" style="border:0;border-left:1px solid rgba(255,255,255,0.12);padding:5px 7px;font-size:11px;font-weight:900;cursor:pointer;background:${remoteArmedLoopRgnIdx === i ? '#06b6d4' : '#0b0b10'};color:${remoteArmedLoopRgnIdx === i ? '#000' : '#38bdf8'};">∞</button>
+          </div>
+        `).join('');
+      }
+    };
+
+    // Monitora a virada do compasso a partir do #beat-pos atualizado pelo REAPER
+    const _origParseReaperV695 = parseReaperResponse;
+    parseReaperResponse = function (txt) {
+      _origParseReaperV695(txt);
+      const bp = document.getElementById('beat-pos')?.textContent || '';
+      const m = bp.match(/(\d+)\./);
+      if (m) {
+        const curMeas = parseInt(m[1], 10) || 0;
+        if (remotePendingJump && isPlaying && curMeas >= remotePendingJump.targetMeasure) {
+          const targetSec = remotePendingJump.startSec;
+          cancelRemotePendingJump();
+          jumpToSec(targetSec);
+        }
+        remoteLastMeasureNum = curMeas;
+      }
+    };
+
+    // ChartBuilder (Nashville / Capo / Só Letra / Song Map) no Remote
+    function setRemoteChartMode(mode) {
+      remoteChartMode = mode;
+      try { localStorage.setItem('doxa_rem_cbmode', mode); } catch (e) {}
+      ['chords', 'nash', 'lyrics'].forEach(k => {
+        const b = document.getElementById('rcb-' + k);
+        if (!b) return;
+        const on = (k === 'nash' ? mode === 'nashville' : mode === k);
+        b.style.borderColor = on ? 'var(--gold-bright)' : '';
+        b.style.color = on ? 'var(--gold-bright)' : '';
+      });
+      renderRemoteChordViewer();
+    }
+
+    function setRemoteCapo(v) {
+      remoteCapo = Math.max(0, Math.min(7, Number(v) || 0));
+      try { localStorage.setItem('doxa_rem_capo', String(remoteCapo)); } catch (e) {}
+      renderRemoteChordViewer();
+    }
+
+    function remoteChordToNashville(tok, effKey) {
+      const m = String(effKey || 'C').match(/^([A-G][#b]?)/);
+      const rNote = m ? m[1] : 'C';
+      const notesS = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+      const notesF = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+      const nIdx = (n) => { const i = notesS.indexOf(n); return i >= 0 ? i : notesF.indexOf(n); };
+      const rIdx = Math.max(0, nIdx(rNote));
+      return String(tok).replace(/^([A-G][#b]?)(.*?)(\/[A-G][#b]?)?$/, (f, r, suf, b) => {
+        const i = nIdx(r);
+        if (i < 0) return f;
+        const deg = REM_NASH_SCALE[(i - rIdx + 12) % 12];
+        let bStr = '';
+        if (b) { const bi = nIdx(b.slice(1)); if (bi >= 0) bStr = '/' + REM_NASH_SCALE[(bi - rIdx + 12) % 12]; }
+        return deg + (suf || '') + bStr;
+      });
+    }
+
+    const _origFormatRemoteChordV695 = formatRemoteChordHtml;
+    formatRemoteChordHtml = function (raw, semi) {
+      if (!raw) return _origFormatRemoteChordV695(raw, semi);
+      const keyMatch = raw.match(/Tom\s*:\s*([A-G][#b]?m?)/i);
+      const baseKey = keyMatch ? keyMatch[1] : 'C';
+      const effKey = rTransposeChord(baseKey, semi);
+      const dispShift = (remoteChartMode === 'chords' && remoteCapo > 0) ? (semi - remoteCapo) : semi;
+      const isNash = remoteChartMode === 'nashville';
+      const isLyr = remoteChartMode === 'lyrics';
+
+      const secs = [];
+      let sIdx = 0;
+      const out = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(line => {
+        const esc = line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        const plainSecCheck = line.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (/^(\[.*?\]|(?:intro|introducao|verso|verse|estrofe|primeira\s+parte|segunda\s+parte|terceira\s+parte|pre[\s-]*refrao|pre[\s-]*coro|pre[\s-]*chorus|refrao|coro|chorus|ponte|bridge|instrumental|solo|interludio|turnaround|espontaneo|ministracao|final|outro|encerramento)(?:\s*\d+|\s+final|\s*\(.*?\))?\s*:?)$/i.test(plainSecCheck)) {
+          const cleanSec = esc.replace(/[\[\]]/g, '').trim();
+          const secNorm = normalizeSectionKeyRemote(cleanSec);
+          const id = 'rem_sec_' + (sIdx++);
+          secs.push({ id, label: cleanSec });
+          return `<span id="${id}" class="ch-sec" data-sec-norm="${secNorm}">${cleanSec}</span>`;
+        }
+        if (rIsChordLine(line)) {
+          if (isLyr) return null;
+          return esc.replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],/|-])/g, m => {
+            if (!rIsChordToken(m)) return m;
+            const tr = rTransposeChord(m, isNash ? semi : dispShift);
+            return isNash ? `<span class="ch-chord" style="color:#38bdf8;">${remoteChordToNashville(tr, effKey)}</span>` : `<span class="ch-chord">${tr}</span>`;
+          });
+        }
+        return esc;
+      }).filter(x => x !== null).join('\n');
+
+      const mapEl = document.getElementById('remote-song-map');
+      if (mapEl) {
+        if (secs.length) {
+          mapEl.style.display = 'flex';
+          mapEl.innerHTML = secs.map(s => `<button type="button" class="mini-btn" style="flex-shrink:0;font-size:10px;padding:3px 7px;" onclick="document.getElementById('${s.id}')?.scrollIntoView({behavior:'smooth',block:'center'})">${s.label}</button>`).join('');
+        } else {
+          mapEl.style.display = 'none';
+        }
+      }
+      return out;
+    };
+
+    // Modal de Link / QR Code para a Banda (doxa_banda.html)
+    function openBandLinkQrModal() {
+      const url = window.location.origin + '/doxa_banda.html';
+      let m = document.getElementById('doxa-band-qr-modal');
+      if (!m) {
+        m = document.createElement('div');
+        m.id = 'doxa-band-qr-modal';
+        m.style.cssText = 'position:fixed;inset:0;z-index:999;background:rgba(0,0,0,0.85);display:flex;align-items:center;justify-content:center;padding:16px;';
+        m.onclick = (ev) => { if (ev.target === m) m.style.display = 'none'; };
+        document.body.appendChild(m);
+      }
+      m.innerHTML = `
+        <div style="background:#0e0e13;border:1px solid rgba(212,175,55,0.5);border-radius:18px;max-width:380px;width:100%;padding:20px;text-align:center;color:#fff;">
+          <h3 style="margin-bottom:6px;color:#facc15;font-size:16px;">👥 Palco da Banda (Retorno + Cifra)</h3>
+          <p style="font-size:12px;color:#94a3b8;margin-bottom:12px;">Os músicos abrem este link no Wi-Fi da igreja para ver Retorno e Cifra acompanhando as Regiões automaticamente (somente leitura).</p>
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}" style="width:180px;height:180px;border-radius:12px;background:#fff;padding:6px;margin:0 auto 12px;" alt="QR Banda" />
+          <div style="background:#000;border:1px solid #262632;border-radius:10px;padding:8px;font-family:monospace;font-size:11px;color:#38bdf8;word-break:break-all;margin-bottom:12px;">${url}</div>
+          <div style="display:flex;gap:8px;justify-content:center;">
+            <button type="button" class="btn btn-gold" style="padding:8px 14px;font-size:12px;" onclick="navigator.clipboard?.writeText('${url}');showMidiToast('✓ Link da Banda copiado!');">Copiar Link</button>
+            <button type="button" class="btn" style="padding:8px 14px;font-size:12px;" onclick="window.open('${url}','_blank')">Abrir</button>
+            <button type="button" class="btn" style="padding:8px 14px;font-size:12px;" onclick="document.getElementById('doxa-band-qr-modal').style.display='none'">Fechar</button>
+          </div>
+        </div>`;
+      m.style.display = 'flex';
+    }
+
+    (function initRemoteV695() {
+      const capSel = document.getElementById('rcb-capo');
+      if (capSel) capSel.value = String(remoteCapo);
+      setRemoteChartMode(remoteChartMode);
+    })();
   </script>
 </body>
 </html>

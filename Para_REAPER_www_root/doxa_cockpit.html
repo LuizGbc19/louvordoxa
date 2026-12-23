@@ -121,6 +121,15 @@
             <button onclick="loopCurrentRegion()" class="touch-btn py-2 rounded-xl bg-zinc-900 border gold-border text-amber-300 text-[11px] font-black">⟳ Loop</button>
             <button id="btn-fade-logo" onclick="triggerFadeOutAndLogo()" class="touch-btn py-2 rounded-xl bg-amber-500 text-black text-[11px] font-black">↘ Fade+Logo</button>
           </div>
+          <div class="grid grid-cols-3 gap-1.5 pt-1">
+            <button id="btn-ck-fade-band" onclick="triggerCockpitBandFade5s()" class="touch-btn py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-black" title="Baixa só a banda em 5s, mantendo Click, Guia e Continuous Pad">↘ Fade Banda</button>
+            <button id="btn-ck-quantize" onclick="toggleCockpitQuantize()" class="touch-btn py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-black" title="Aguarda a virada do compasso antes de pular de Região">🎯 Compasso: ON</button>
+            <button onclick="openCockpitBandQrModal()" class="touch-btn py-1.5 rounded-xl bg-cyan-600/20 border border-cyan-500/40 text-cyan-300 text-[11px] font-black" title="Link e QR Code para a banda ver Retorno e Cifra">👥 Link Banda</button>
+          </div>
+          <div id="ck-pending-jump-bar" class="hidden flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400 text-amber-200 text-[11px] font-black">
+            <span id="ck-pending-jump-txt">⏭ Pulo agendado...</span>
+            <button type="button" onclick="cancelCockpitPendingJump()" class="px-2 py-0.5 rounded bg-black text-amber-300 text-[10px] font-bold">Cancelar</button>
+          </div>
         </div>
 
         <!-- PRÉVIA AO VIVO DA TV (PILASTRA) + BOTÕES RÁPIDOS -->
@@ -1854,6 +1863,134 @@
     loadDoxaCatalog();
     initLocalBible();
     pollReaper();
+
+    // =========================================================================
+    // DOXA COCKPIT v6.9.5 — FADE BANDA (5s) + NO COMPASSO + LINK BANDA (QR)
+    // =========================================================================
+    let ckQuantizeOn = true;
+    let ckPendingJump = null; // { startSec, name, targetMeasure }
+    let ckLastMeasure = 0;
+    let ckBandFaded = false;
+    let ckSavedBandVols = {};
+    let ckBandFadeTimer = null;
+
+    function toggleCockpitQuantize() {
+      ckQuantizeOn = !ckQuantizeOn;
+      const b = document.getElementById("btn-ck-quantize");
+      if (b) {
+        b.textContent = ckQuantizeOn ? "🎯 Compasso: ON" : "🎯 Compasso: OFF";
+        b.className = ckQuantizeOn
+          ? "touch-btn py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[11px] font-black"
+          : "touch-btn py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-400 text-[11px] font-bold";
+      }
+    }
+
+    function cancelCockpitPendingJump() {
+      ckPendingJump = null;
+      document.getElementById("ck-pending-jump-bar")?.classList.add("hidden");
+    }
+
+    const _origJumpToRegionCk = jumpToRegion;
+    jumpToRegion = function (startSec) {
+      const r = regions.find(x => Math.abs(x.start - Number(startSec)) < 0.05);
+      if (isPlaying && ckQuantizeOn && ckLastMeasure > 0) {
+        ckPendingJump = { startSec: Number(startSec), name: r ? r.name : "Região", targetMeasure: ckLastMeasure + 1 };
+        const bar = document.getElementById("ck-pending-jump-bar");
+        const txt = document.getElementById("ck-pending-jump-txt");
+        if (bar && txt) {
+          txt.textContent = `⏭ Agendado (Compasso ${ckPendingJump.targetMeasure}): ${ckPendingJump.name}`;
+          bar.classList.remove("hidden");
+        }
+        return;
+      }
+      _origJumpToRegionCk(startSec);
+    };
+
+    async function triggerCockpitBandFade5s() {
+      const btn = document.getElementById("btn-ck-fade-band");
+      if (ckBandFadeTimer) { clearInterval(ckBandFadeTimer); ckBandFadeTimer = null; }
+      if (!ckBandFaded) {
+        try {
+          const res = await fetch("/_/TRACK", { cache: "no-store" });
+          const txt = await res.text();
+          const targets = [];
+          txt.split("\n").forEach(ln => {
+            const p = ln.split("\t");
+            if (p[0] === "TRACK") {
+              const idx = parseInt(p[1], 10);
+              const name = String(p[2] || "").toLowerCase();
+              const vol = parseFloat(p[4]) || 1;
+              const keep = name.includes("click") || name.includes("metro") || name.includes("guia") || name.includes("guide") || name.includes("continuous") || /\bpad\b/.test(name) || name.includes("holyrics") || name.includes("midi");
+              if (idx > 0 && !keep) targets.push({ idx, vol });
+            }
+          });
+          ckSavedBandVols = {};
+          targets.forEach(t => { ckSavedBandVols[t.idx] = t.vol; });
+          ckBandFaded = true;
+          let step = 0;
+          ckBandFadeTimer = setInterval(() => {
+            step++;
+            const f = Math.max(0, 1 - (step / 20));
+            const cmds = targets.map(t => `SET/TRACK/${t.idx}/VOL/${(t.vol * f).toFixed(4)}`).join(";");
+            if (cmds) sendReaperCmd(cmds);
+            if (step >= 20) { clearInterval(ckBandFadeTimer); ckBandFadeTimer = null; }
+          }, 250);
+          if (btn) { btn.className = "touch-btn py-1.5 rounded-xl bg-emerald-500 text-black text-[11px] font-black"; btn.textContent = "🔊 Voltar Banda"; }
+        } catch (e) {}
+      } else {
+        ckBandFaded = false;
+        const entries = Object.entries(ckSavedBandVols);
+        let step = 0;
+        ckBandFadeTimer = setInterval(() => {
+          step++;
+          const f = Math.min(1, step / 8);
+          const cmds = entries.map(([idx, v]) => `SET/TRACK/${idx}/VOL/${(Number(v) * f).toFixed(4)}`).join(";");
+          if (cmds) sendReaperCmd(cmds);
+          if (step >= 8) { clearInterval(ckBandFadeTimer); ckBandFadeTimer = null; }
+        }, 200);
+        if (btn) { btn.className = "touch-btn py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-[11px] font-black"; btn.textContent = "↘ Fade Banda"; }
+      }
+    }
+
+    function openCockpitBandQrModal() {
+      const url = window.location.origin + "/doxa_banda.html";
+      let m = document.getElementById("ck-band-qr-modal");
+      if (!m) {
+        m = document.createElement("div");
+        m.id = "ck-band-qr-modal";
+        m.className = "fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4";
+        m.onclick = (ev) => { if (ev.target === m) m.classList.add("hidden"); };
+        document.body.appendChild(m);
+      }
+      m.innerHTML = `
+        <div class="bg-[#0e0e13] border border-amber-500/50 rounded-2xl max-w-sm w-full p-5 text-center space-y-3">
+          <h3 class="text-base font-black text-amber-300">👥 Palco da Banda (Retorno + Cifra)</h3>
+          <p class="text-xs text-slate-300">Compartilhe este link/QR Code no Wi-Fi da igreja para os músicos acompanharem Retorno e Cifra automaticamente conforme as Regiões avançam.</p>
+          <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(url)}" class="w-44 h-44 rounded-xl bg-white p-1.5 mx-auto" alt="QR Banda" />
+          <div class="bg-black border border-slate-800 rounded-xl p-2 font-mono text-[11px] text-cyan-300 break-all">${url}</div>
+          <div class="flex justify-center gap-2">
+            <button type="button" onclick="navigator.clipboard?.writeText('${url}');this.textContent='✓ Copiado!';" class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black">Copiar Link</button>
+            <button type="button" onclick="window.open('${url}','_blank')" class="px-3.5 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">Abrir</button>
+            <button type="button" onclick="document.getElementById('ck-band-qr-modal').classList.add('hidden')" class="px-3.5 py-2 rounded-xl bg-slate-900 text-slate-300 text-xs font-bold">Fechar</button>
+          </div>
+        </div>`;
+      m.classList.remove("hidden");
+    }
+
+    // Monitora compasso do REAPER para disparar pulo agendado na virada
+    setInterval(() => {
+      const bTxt = document.getElementById("reaper-beat")?.textContent || "";
+      const m = bTxt.match(/(\d+)\./);
+      if (m) {
+        const curM = parseInt(m[1], 10) || 0;
+        if (ckPendingJump && isPlaying && curM >= ckPendingJump.targetMeasure) {
+          const sec = ckPendingJump.startSec;
+          cancelCockpitPendingJump();
+          _origJumpToRegionCk(sec);
+        }
+        ckLastMeasure = curM;
+      }
+    }, 150);
   </script>
 </body>
 </html>

@@ -114,7 +114,7 @@ async function downloadLocalReaperAsset(relPath, downloadName) {
 
 function switchPaineisSubTab(sub) {
   doxaPaineisActiveSubTab = sub;
-  ["louvor", "pc", "android"].forEach(t => {
+  ["louvor", "pc", "android", "fundos"].forEach(t => {
     document.getElementById("paineis-subview-" + t)?.classList.toggle("hidden", t !== sub);
     const b = document.getElementById("paineis-subtab-" + t);
     if (b) {
@@ -130,6 +130,9 @@ function switchPaineisSubTab(sub) {
   if (sub === "android") {
     renderAndroidCastPanel();
     broadcastAndroidCastState();
+  }
+  if (sub === "fundos" && typeof syncDoxaDriveFundos === "function") {
+    syncDoxaDriveFundos(false);
   }
 }
 
@@ -435,13 +438,22 @@ function renderPaineisView() {
   if (louvorCards) {
     louvorCards.innerHTML = buildPanelCardHtml({
       title: "DOXA Remote (Controle de Palco REAPER)",
-      desc: "Play, Pause, Stop, Fade Out 5s, Loop na Região, Só Voz, Mixer completo L/C/R, Teleprompter de Letras e Cifra .TXT acompanhando as Regiões no Tablet ou Celular.",
+      desc: "Play, Stop, Fade Banda (mantendo Click/Guia/Pad), Pulo no Compasso, Loop ∞ por Região, Mixer L/C/R e Cifra ChartBuilder (Nashville/Capo/Só Letra).",
       icon: "fa-tablet-screen-button",
       path: "/doxa_reaper_remote.html",
       win: "DOXA_REMOTE_LOCAL",
-      badge: "Tablet / Celular",
+      badge: "Líder / Operador",
       dlPath: "./Para_REAPER_www_root/doxa_reaper_remote.html",
       dlName: "doxa_reaper_remote.html"
+    }) + `<div class="mt-3"></div>` + buildPanelCardHtml({
+      title: "Palco da Banda (Retorno + Cifra Automática)",
+      desc: "Link seguro (somente leitura) para os demais músicos no Wi-Fi da igreja: cada um escolhe Dividido, Só Cifra (Nashville/Capo/Tom individual) ou Só Retorno, atualizando sozinho conforme as Regiões avançam.",
+      icon: "fa-users",
+      path: "/doxa_banda.html",
+      win: "DOXA_BANDA_LOCAL",
+      badge: "Músicos da Banda",
+      dlPath: "./Para_REAPER_www_root/doxa_banda.html",
+      dlName: "doxa_banda.html"
     });
   }
 
@@ -520,13 +532,14 @@ function ensurePaineisDomAndNav() {
           </div>
           <div>
             <h2 class="text-base sm:text-lg font-black text-white leading-tight">Central de Painéis DOXA</h2>
-            <p class="text-xs text-slate-400">Louvor (Remote + MIDI USB + Sync Palco) • Projeção PC (REAPER) • Projeção Android (Célula)</p>
+            <p class="text-xs text-slate-400">Louvor (Remote + MIDI USB + Sync) • Projeção PC • Projeção Android (Célula) • Fundos (Drive)</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
           <button type="button" id="paineis-subtab-louvor" onclick="switchPaineisSubTab('louvor')" class="px-4 py-2 rounded-xl bg-amber-500 text-black text-xs font-black flex items-center gap-1.5 shadow"><i class="fa-solid fa-guitar"></i><span>Louvor (Remote)</span></button>
           <button type="button" id="paineis-subtab-pc" onclick="switchPaineisSubTab('pc')" class="px-4 py-2 rounded-xl bg-black border border-slate-800 text-slate-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-desktop"></i><span>Projeção PC</span></button>
           <button type="button" id="paineis-subtab-android" onclick="switchPaineisSubTab('android')" class="px-4 py-2 rounded-xl bg-black border border-slate-800 text-slate-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-brands fa-android text-emerald-400"></i><span>Projeção Android (Célula)</span></button>
+          <button type="button" id="paineis-subtab-fundos" onclick="switchPaineisSubTab('fundos')" class="px-4 py-2 rounded-xl bg-black border border-slate-800 text-slate-300 text-xs font-bold flex items-center gap-1.5"><i class="fa-solid fa-images text-amber-400"></i><span>Fundos (Drive)</span></button>
         </div>
       </div>
 
@@ -689,6 +702,35 @@ function ensurePaineisDomAndNav() {
             <div id="android-cast-slides" class="space-y-1.5 max-h-[260px] overflow-y-auto custom-scroll pr-1"></div>
           </div>
         </div>
+      </div>
+
+      <!-- SUB-ABA 4: FUNDOS DO GOOGLE DRIVE (INTEGRADO AO PAINEL DE PROJEÇÃO) -->
+      <div id="paineis-subview-fundos" class="hidden space-y-4">
+        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 text-lg shrink-0">
+              <i class="fa-solid fa-images"></i>
+            </div>
+            <div>
+              <h3 class="text-sm sm:text-base font-black text-white">Galeria de Fundos (Google Drive)</h3>
+              <p class="text-xs text-slate-400">Envie imagens ou vídeos para a pasta <code>Fundos</code> do Drive e use na Projeção PC ou Android</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <a id="fundos-open-drive-btn" href="#" target="_blank" class="hidden px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold items-center gap-1.5">
+              <i class="fa-brands fa-google-drive"></i><span>Abrir Pasta Drive</span>
+            </a>
+            <button type="button" onclick="syncDoxaDriveFundos(true)" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 text-xs font-bold flex items-center gap-1.5">
+              <i class="fa-solid fa-arrows-rotate" id="fundos-sync-icon"></i><span>Sincronizar</span>
+            </button>
+            <label class="px-3.5 py-2 rounded-xl bg-amber-500 text-black text-xs font-black cursor-pointer flex items-center gap-1.5 shadow">
+              <i class="fa-solid fa-cloud-arrow-up"></i><span>Enviar Fundo p/ o Drive</span>
+              <input type="file" accept="image/*,video/*" class="hidden" onchange="uploadFundoToGoogleDrive(this)" />
+            </label>
+          </div>
+        </div>
+        <div id="fundos-upload-status" class="hidden p-3 rounded-xl bg-black border border-amber-500/40 text-xs text-slate-200"></div>
+        <div id="fundos-drive-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5"></div>
       </div>
     `;
     mainEl.appendChild(sec);
