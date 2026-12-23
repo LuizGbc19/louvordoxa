@@ -448,7 +448,8 @@
       .map(s => ({
         text: String(s.text || "").trim(),
         timeSec: Math.max(0, Number(s.timeSec) || 0),
-        cueType: String(s.cueType || "").trim()
+        cueType: String(s.cueType || "").trim(),
+        skipped: !!s.skipped
       }))
       .sort((a, b) => a.timeSec - b.timeSec);
 
@@ -461,7 +462,8 @@
           label: CUE_LABELS[sl.cueType] || sl.cueType,
           startSec: sl.timeSec,
           endSec: 0,
-          cueType: sl.cueType
+          cueType: sl.cueType,
+          jsonSkipped: !!sl.skipped
         });
       }
     });
@@ -469,6 +471,11 @@
       rawSecs[i].endSec = (i + 1 < rawSecs.length)
         ? rawSecs[i + 1].startSec
         : Math.max(liveDuration || 0, rawSecs[i].startSec + 16);
+      if (rawSecs[i].jsonSkipped) {
+        liveSkippedSections.add(i);
+      } else if (Array.isArray(autoObj.cuts) && autoObj.cuts.some(c => rawSecs[i].startSec >= (Number(c.startSec) - 0.5) && rawSecs[i].startSec < (Number(c.endSec) - 0.2))) {
+        liveSkippedSections.add(i);
+      }
     }
     liveSections = rawSecs;
   }
@@ -689,7 +696,7 @@
   // Editor de Arranjo (ocultar/pular seções sem duplicar áudio)
   window.doxaVsOpenArrangementModal = function () {
     if (!liveSections.length) {
-      alert("Esta música ainda não tem seções salvas no arquivo doxa_automacao.json (crie na aba MIDI & Holyrics).");
+      alert("Esta música ainda não tem seções salvas no arquivo doxa_automacao.json (crie na aba Construtor de VS & Mapa).");
       return;
     }
     let m = document.getElementById("vs-arrangement-modal");
@@ -829,7 +836,7 @@
     if (curBox) {
       curBox.textContent = (liveLastSlideIdx >= 0 && liveLyricSlides[liveLastSlideIdx])
         ? liveLyricSlides[liveLastSlideIdx].text
-        : (liveLyricSlides.length ? "— Aguardando entrada da letra —" : "Sem letra sincronizada (salve o JSON na aba MIDI & Holyrics).");
+        : (liveLyricSlides.length ? "— Aguardando entrada da letra —" : "Sem letra sincronizada (salve o JSON na aba Construtor de VS & Mapa).");
     }
     if (nxtBox) {
       const nxt = liveLyricSlides[liveLastSlideIdx + 1];
@@ -850,7 +857,7 @@
     const listEl = document.getElementById("vs-lyrics-slides-list");
     if (!listEl) return;
     if (!liveLyricSlides.length) {
-      listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-black rounded-xl border border-slate-800">Nenhum arquivo <code>doxa_automacao.json</code> encontrado nesta pasta VS. Sincronize a letra na aba <strong>MIDI & Holyrics</strong> e salve no Drive para ver a letra acompanhando o áudio aqui.</div>`;
+      listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-black rounded-xl border border-slate-800">Nenhum arquivo <code>doxa_automacao.json</code> encontrado nesta pasta VS. Sincronize a letra na aba <strong>Construtor de VS & Mapa</strong> e salve no Drive para ver a letra acompanhando o áudio aqui.</div>`;
       updateLiveLyricsHighlight();
       return;
     }
@@ -1000,18 +1007,24 @@
       ctx.fillRect(x + 0.5, midY - amp, Math.max(1.2, barW - 1.2), amp * 2);
     }
 
-    // Marcadores de Seção (doxa_automacao.json) desenhados no topo da waveform!
+    // Marcadores de Seção & Cortes Não-Destrutivos (doxa_automacao.json) na waveform!
     if (liveDuration > 0 && liveSections.length) {
       ctx.font = "bold 9px Inter, sans-serif";
-      liveSections.forEach(sec => {
+      liveSections.forEach((sec, sIdx) => {
         const sx = (sec.startSec / liveDuration) * w;
-        ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
+        const ex = (Math.min(liveDuration, sec.endSec || liveDuration) / liveDuration) * w;
+        const isCut = liveSkippedSections.has(sIdx);
+        if (isCut) {
+          ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+          ctx.fillRect(sx, 0, Math.max(2, ex - sx), h);
+        }
+        ctx.fillStyle = isCut ? "rgba(248, 113, 113, 0.8)" : "rgba(56, 189, 248, 0.55)";
         ctx.fillRect(sx, 0, 1.5, h);
-        const lbl = sec.label.slice(0, 9);
+        const lbl = (isCut ? "✂ " : "") + sec.label.slice(0, 9);
         const tw = ctx.measureText(lbl).width + 6;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.fillStyle = isCut ? "rgba(127, 29, 29, 0.92)" : "rgba(15, 23, 42, 0.88)";
         ctx.fillRect(sx + 2, 2, tw, 13);
-        ctx.fillStyle = "#38bdf8";
+        ctx.fillStyle = isCut ? "#fca5a5" : "#38bdf8";
         ctx.fillText(lbl, sx + 5, 11.5);
       });
     }
