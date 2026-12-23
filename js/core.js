@@ -2351,15 +2351,15 @@
       listEl.innerHTML = midiSlides.map((sl, idx) => {
         const isCurrent = idx === midiTapIndex;
         return `
-          <div id="midi-slide-row-${idx}" onclick="midiTapIndex=${idx};renderMidiSlidesList();" class="p-2.5 rounded-xl border transition cursor-pointer flex items-center justify-between gap-2 ${isCurrent ? 'bg-cyan-950/50 border-cyan-400 ring-1 ring-cyan-400' : 'bg-slate-800/70 border-slate-800 hover:bg-slate-800'}">
-            <div class="flex items-center gap-2.5 min-w-0 flex-1">
-              <span class="w-7 h-7 rounded-lg ${isCurrent ? 'bg-cyan-500 text-black' : 'bg-slate-900 text-slate-400'} font-black text-xs flex items-center justify-center shrink-0">${idx + 1}</span>
-              <div class="text-xs text-white whitespace-pre-line leading-snug truncate">${sl.text}</div>
+          <div id="midi-slide-row-${idx}" onclick="midiTapIndex=${idx};renderMidiSlidesList();" class="p-3 rounded-xl border transition cursor-pointer flex flex-col gap-2 ${isCurrent ? 'bg-cyan-950/60 border-cyan-400 ring-1 ring-cyan-400' : 'bg-slate-800/75 border-slate-800 hover:bg-slate-800'}">
+            <div class="flex items-start gap-2.5 min-w-0 w-full">
+              <span class="w-7 h-7 rounded-lg ${isCurrent ? 'bg-cyan-500 text-black' : 'bg-slate-900 text-slate-400'} font-black text-xs flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+              <div class="text-xs sm:text-sm text-white whitespace-pre-line leading-snug break-words flex-1 min-w-0">${sl.text}</div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0" onclick="event.stopPropagation()">
+            <div class="flex items-center gap-1.5 shrink-0 flex-wrap pt-2 border-t border-slate-700/60" onclick="event.stopPropagation()">
               <span class="text-[10px] px-2 py-1 rounded bg-slate-900 text-purple-300 font-mono">Nota ${sl.midiNote}</span>
               <input type="text" value="${formatTimeWithTenths(sl.timeSec)}" onchange="midiSlides[${idx}].timeSec=parseTimeWithTenths(this.value);renderMidiSlidesList();" class="w-20 px-2 py-1 bg-slate-900 border border-slate-700 rounded-lg text-center font-mono text-xs text-emerald-400 font-bold" />
-              <button type="button" onclick="midiSlides.splice(${idx},1);recalculateMidiSlideNotes();" class="w-7 h-7 rounded-lg bg-rose-600/20 text-rose-400 text-xs">×</button>
+              <button type="button" onclick="midiSlides.splice(${idx},1);recalculateMidiSlideNotes();" class="w-7 h-7 rounded-lg bg-rose-600/20 text-rose-400 text-xs font-bold ml-auto" title="Remover slide">×</button>
             </div>
           </div>`;
       }).join("");
@@ -2474,7 +2474,7 @@
         setTimeout(scrollToPalcoInline, 120);
         return;
       }
-      const labels = { musicas: "Músicas", repertorios: "Repertórios & Palco", midi: "MIDI & Holyrics", vs: "DOXA VS", pedidos: "Pedidos", relatorios: "Relatórios" };
+      const labels = { musicas: "Músicas", repertorios: "Repertórios & Palco", midi: "Construtor de VS & Mapa", vs: "DOXA VS", pedidos: "Pedidos", relatorios: "Relatórios" };
       document.getElementById("active-tab-pill").textContent = labels[tab] || "DOXA";
       ["musicas", "repertorios", "midi", "vs", "pedidos", "relatorios"].forEach(t => {
         document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== tab);
@@ -3402,16 +3402,7 @@
         drawerRef.insertAdjacentElement("afterend", dBtn);
       }
 
-      const bnavRef = document.getElementById("bnav-midi") || document.getElementById("bnav-vs");
-      if (bnavRef && !document.getElementById("bnav-gdrum")) {
-        const mBtn = document.createElement("button");
-        mBtn.id = "bnav-gdrum";
-        mBtn.type = "button";
-        mBtn.onclick = () => switchTab("gdrum");
-        mBtn.className = "flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]";
-        mBtn.innerHTML = `<i class="fa-solid fa-drum text-sm text-amber-400"></i><span>gDrum</span>`;
-        bnavRef.insertAdjacentElement("afterend", mBtn);
-      }
+      document.getElementById("bnav-gdrum")?.remove();
     }
 
     const _prevSwitchTabBeforeGdrum = switchTab;
@@ -6511,6 +6502,12 @@
             markersRpp += `  MARKER ${100 + i} ${(endSec + 0.5).toFixed(6)} "!1016" 0 0 1 R\n`;
           }
 
+          const songCuts = (appMidi && Array.isArray(appMidi.cuts) && appMidi.cuts.length > 0)
+            ? appMidi.cuts
+            : ((appMidi && Array.isArray(appMidi.slides)) ? computeNonDestructiveCutsFromSlides(appMidi.slides, bpmNum, songLenSec) : []);
+          const keptSegs = buildKeptSegmentsFromCuts(songLenSec, songCuts);
+          const effectiveSongLen = keptSegs.reduce((acc, sg) => acc + sg.len, 0) || songLenSec;
+
           const usedSlotsInSong = {};
           songFiles.forEach(sf => {
             const lane = getOrCreateLane(sf.slotId, usedSlotsInSong);
@@ -6518,20 +6515,43 @@
               ? sf.inlineMidiBlock
               : `      <SOURCE ${sf.srcTag}\n        FILE "${sf.filePath}"\n      >\n`;
             const loopFlag = sf.isContinuousPadLoop ? 1 : 0;
-            const fadeInSec = sf.isContinuousPadLoop ? "3.00" : "0.01";
-            const fadeOutSec = sf.isContinuousPadLoop ? "4.00" : "0.05";
 
-            lane.itemsRpp.push(
-              `    <ITEM\n` +
-              `      POSITION ${cursorSec.toFixed(6)}\n` +
-              `      LENGTH ${songLenSec.toFixed(6)}\n` +
-              `      LOOP ${loopFlag}\n` +
-              `      FADEIN 1 ${fadeInSec} 0 1 0 0 0\n` +
-              `      FADEOUT 1 ${fadeOutSec} 0 1 0 0 0\n` +
-              `      NAME "${sf.displayName.replace(/"/g, "'")}"\n` +
-              sourceBlock +
-              `    >\n`
-            );
+            if (sf.isContinuousPadLoop || sf.inlineMidiBlock || keptSegs.length <= 1) {
+              const fadeInSec = sf.isContinuousPadLoop ? "3.00" : "0.01";
+              const fadeOutSec = sf.isContinuousPadLoop ? "4.00" : "0.05";
+              const singleSoffs = (!sf.isContinuousPadLoop && !sf.inlineMidiBlock && keptSegs[0]) ? keptSegs[0].srcStart : 0;
+              lane.itemsRpp.push(
+                `    <ITEM\n` +
+                `      POSITION ${cursorSec.toFixed(6)}\n` +
+                `      LENGTH ${effectiveSongLen.toFixed(6)}\n` +
+                `      LOOP ${loopFlag}\n` +
+                (singleSoffs > 0.01 ? `      SOFFS ${singleSoffs.toFixed(6)}\n` : "") +
+                `      FADEIN 1 ${fadeInSec} 0 1 0 0 0\n` +
+                `      FADEOUT 1 ${fadeOutSec} 0 1 0 0 0\n` +
+                `      NAME "${sf.displayName.replace(/"/g, "'")}"\n` +
+                sourceBlock +
+                `    >\n`
+              );
+            } else {
+              keptSegs.forEach((seg, sIdx) => {
+                const isFirstSeg = sIdx === 0;
+                const isLastSeg = sIdx === keptSegs.length - 1;
+                const fadeInSeg = isFirstSeg ? "0.01" : "0.04";
+                const fadeOutSeg = isLastSeg ? "0.05" : "0.04";
+                lane.itemsRpp.push(
+                  `    <ITEM\n` +
+                  `      POSITION ${(cursorSec + seg.outOffset).toFixed(6)}\n` +
+                  `      LENGTH ${seg.len.toFixed(6)}\n` +
+                  `      LOOP 0\n` +
+                  `      SOFFS ${seg.srcStart.toFixed(6)}\n` +
+                  `      FADEIN 1 ${fadeInSeg} 0 1 0 0 0\n` +
+                  `      FADEOUT 1 ${fadeOutSeg} 0 1 0 0 0\n` +
+                  `      NAME "${sf.displayName.replace(/"/g, "'")} [P${sIdx + 1}]"\n` +
+                  sourceBlock +
+                  `    >\n`
+                );
+              });
+            }
           });
 
           logHtml += `<div class="text-emerald-400">✓ <strong>Região ${i + 1} (${info.musica}):</strong> ${songFiles.length} pistas (Guia + Pad ${resolvePadRootKeyFromSongTom(info.tom)} inclusos) • <strong>${formatSeconds(songLenSec)}</strong></div>`;
@@ -8160,15 +8180,19 @@
           text: sl.text,
           timeSec: Number(sl.timeSec) || 0,
           midiNote: sl.midiNote || 60,
-          cueType: sl.cueType || ""
+          cueType: sl.cueType || "",
+          skipped: !!sl.skipped
         }));
+        const cutsClean = (typeof computeNonDestructiveCutsFromSlides === "function")
+          ? computeNonDestructiveCutsFromSlides(slidesClean, bpm)
+          : [];
         const cuesClean = slidesClean
           .filter(sl => sl.cueType && sl.timeSec > 0)
           .map(sl => ({ cueType: sl.cueType, timeSec: sl.timeSec }));
 
         // 1. Atualiza memória local (IndexedDB)
         const savedMidis = (await dbGet("catalog", "midiAutomations")) || {};
-        savedMidis[key] = { musica: title, bpm, base64: midiBase64, slides: slidesClean, updatedAt: Date.now() };
+        savedMidis[key] = { musica: title, bpm, base64: midiBase64, slides: slidesClean, cuts: cutsClean, updatedAt: Date.now() };
         await dbPut("catalog", "midiAutomations", savedMidis);
         customMidiMemory = savedMidis;
 
@@ -8188,13 +8212,14 @@
         const matchedFolderRef = findBestFolderMatch(title, midiStudioSong ? midiStudioSong.autor : "", vsFolders);
 
         const automacaoObj = {
-          version: "5.6",
+          version: "7.0",
           musica: title,
           bpm,
           triggerMode,
           rawLyrics,
           slides: slidesClean,
           cues: cuesClean,
+          cuts: cutsClean,
           updatedAt: new Date().toISOString()
         };
 
@@ -8370,7 +8395,7 @@
                 <i class="fa-solid fa-link"></i>
               </div>
               <div>
-                <h2 class="text-base sm:text-lg font-black text-white tracking-tight">Construtor de Medleys DOXA</h2>
+                <h2 class="text-base sm:text-lg font-black text-white tracking-tight">Construtor de Medley</h2>
                 <p class="text-xs text-slate-400">Salvo na subpasta <code>VS/_Medleys</code> do Drive • Zero duplicação de áudio • Exportação .RPP com élastique Pro</p>
               </div>
             </div>
@@ -8450,6 +8475,18 @@
                   <i class="fa-brands fa-google-drive"></i><span>Salvar na Subpasta _Medleys (Drive)</span>
                 </button>
                 <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="exportActiveMedleyHolyricsTxt()" class="px-3.5 py-2.5 rounded-xl bg-cyan-600/25 hover:bg-cyan-600/40 border border-cyan-500/40 text-cyan-200 text-xs font-extrabold flex items-center gap-1.5" title="Gera um arquivo .TXT com o mapa exato da letra do medley para o Holyrics">
+                    <i class="fa-solid fa-file-lines"></i><span>Letra .TXT (Holyrics)</span>
+                  </button>
+                  <button type="button" onclick="openActiveMedleyChordInStage()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600/25 hover:bg-emerald-600/40 border border-emerald-500/40 text-emerald-200 text-xs font-extrabold flex items-center gap-1.5" title="Abre a cifra unificada, cortada e transposta do medley no Modo Palco / ChartBuilder">
+                    <i class="fa-solid fa-guitar"></i><span>Cifra (Palco)</span>
+                  </button>
+                  <button type="button" onclick="downloadActiveMedleyChordTxt()" class="px-3 py-2.5 rounded-xl bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center gap-1.5" title="Baixa a cifra unificada do medley em .TXT">
+                    <i class="fa-solid fa-download"></i><span>Cifra .TXT</span>
+                  </button>
+                  <button type="button" onclick="exportActiveMedleyPdf()" class="px-3.5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow" title="Exporta o PDF Oficial DOXA com roteiro, tons, transições e cifra do medley">
+                    <i class="fa-solid fa-file-pdf"></i><span>PDF do Medley</span>
+                  </button>
                   <button type="button" onclick="exportActiveMedleyToReaper(true)" id="btn-export-medley-offline" class="px-4 py-2.5 rounded-xl bg-slate-800 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5">
                     <i class="fa-solid fa-cloud-arrow-down"></i><span>Baixar VS + Gerar .RPP</span>
                   </button>
@@ -8471,7 +8508,7 @@
         b.type = "button";
         b.onclick = () => switchTab("medleys");
         b.className = "px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 text-slate-300 hover:text-white";
-        b.innerHTML = `<i class="fa-solid fa-link text-amber-400"></i><span>Medleys</span>`;
+        b.innerHTML = `<i class="fa-solid fa-link text-amber-400"></i><span>Construtor de Medley</span>`;
         topVs.insertAdjacentElement("afterend", b);
       }
 
@@ -8482,7 +8519,7 @@
         db.type = "button";
         db.onclick = () => { if (typeof closeSideDrawer === "function") closeSideDrawer(); switchTab("medleys"); };
         db.className = "w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800";
-        db.innerHTML = `<span class="flex items-center gap-3"><i class="fa-solid fa-link w-5 text-center text-amber-400"></i><span>Medleys (VS/_Medleys)</span></span><span id="drawer-badge-medleys" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Novo</span>`;
+        db.innerHTML = `<span class="flex items-center gap-3"><i class="fa-solid fa-link w-5 text-center text-amber-400"></i><span>Construtor de Medley</span></span><span id="drawer-badge-medleys" class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold">Novo</span>`;
         drawerVs.insertAdjacentElement("afterend", db);
       }
 
@@ -8493,7 +8530,7 @@
         mb.type = "button";
         mb.onclick = () => switchTab("medleys");
         mb.className = "px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-extrabold flex items-center gap-1.5";
-        mb.innerHTML = `<i class="fa-solid fa-link"></i><span>Medleys</span>`;
+        mb.innerHTML = `<i class="fa-solid fa-link"></i><span>Construtor de Medley</span>`;
         vsHeaderBtns.prepend(mb);
       }
     }
@@ -9217,7 +9254,7 @@
           document.getElementById(`view-${t}`)?.classList.toggle("hidden", t !== "medleys");
         });
         const pill = document.getElementById("active-tab-pill");
-        if (pill) pill.textContent = "Medleys";
+        if (pill) pill.textContent = "Construtor de Medley";
         document.getElementById("stage-pro-toolbar")?.classList.add("hidden");
         if (!activeMedley) activeMedley = createEmptyMedleyDraft();
         syncMedleyEditorUi();
@@ -9240,3 +9277,438 @@
 
 
 // ============================================================================
+
+
+// ============================================================================
+// DOXA v7.0.0 — CORTE NÃO-DESTRUTIVO (JSON -> DOXA VS + REAPER .RPP)
+//               + EXPORTAÇÃO DO MEDLEY (LETRA HOLYRICS .TXT, CIFRA E PDF)
+// ============================================================================
+function snapSecToBar(sec, bpm) {
+  const b = Math.max(40, Math.min(240, Number(bpm) || 120));
+  const beatSec = 60 / b;
+  return Math.max(0, Math.round(sec / beatSec) * beatSec);
+}
+
+function computeNonDestructiveCutsFromSlides(slidesArr, bpm, totalDurSec = 0) {
+  if (!Array.isArray(slidesArr) || slidesArr.length === 0) return [];
+  const sorted = slidesArr
+    .map((sl, i) => ({ idx: i, timeSec: Number(sl.timeSec) || 0, cueType: sl.cueType || "", skipped: !!sl.skipped, text: sl.text || "" }))
+    .sort((a, b) => a.timeSec - b.timeSec);
+
+  const cuts = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const sl = sorted[i];
+    if (!sl.skipped) continue;
+    const startSec = sl.timeSec;
+    let endSec = 0;
+    for (let j = i + 1; j < sorted.length; j++) {
+      if (sorted[j].timeSec > startSec + 0.2) {
+        endSec = sorted[j].timeSec;
+        break;
+      }
+    }
+    if (endSec <= startSec) endSec = totalDurSec > startSec ? totalDurSec : (startSec + 8);
+    if (cuts.length > 0 && Math.abs(cuts[cuts.length - 1].endSec - startSec) < 0.35) {
+      cuts[cuts.length - 1].endSec = endSec;
+    } else {
+      cuts.push({
+        startSec: Number(snapSecToBar(startSec, bpm).toFixed(3)),
+        endSec: Number(snapSecToBar(endSec, bpm).toFixed(3)),
+        label: sl.cueType || ("Slide " + (sl.idx + 1))
+      });
+    }
+  }
+  return cuts.filter(c => c.endSec > c.startSec + 0.25);
+}
+
+function buildKeptSegmentsFromCuts(totalLenSec, cutsArr) {
+  const total = Math.max(1, Number(totalLenSec) || 0);
+  if (!Array.isArray(cutsArr) || cutsArr.length === 0) {
+    return [{ srcStart: 0, len: total, outOffset: 0 }];
+  }
+  const sortedCuts = cutsArr
+    .map(c => ({ startSec: Math.max(0, Number(c.startSec) || 0), endSec: Math.min(total, Number(c.endSec) || 0) }))
+    .filter(c => c.endSec > c.startSec + 0.2)
+    .sort((a, b) => a.startSec - b.startSec);
+
+  const segs = [];
+  let cursor = 0;
+  let outOffset = 0;
+  sortedCuts.forEach(c => {
+    if (c.startSec > cursor + 0.15) {
+      const len = c.startSec - cursor;
+      segs.push({ srcStart: cursor, len, outOffset });
+      outOffset += len;
+    }
+    cursor = Math.max(cursor, c.endSec);
+  });
+  if (total > cursor + 0.15) {
+    segs.push({ srcStart: cursor, len: total - cursor, outOffset });
+  }
+  return segs.length > 0 ? segs : [{ srcStart: 0, len: total, outOffset: 0 }];
+}
+
+function toggleMidiSlideSkip(idx) {
+  if (!Array.isArray(midiSlides) || !midiSlides[idx]) return;
+  const newState = !midiSlides[idx].skipped;
+  midiSlides[idx].skipped = newState;
+  // Se este slide inicia uma seção (cueType), aplica o mesmo estado aos slides seguintes até a próxima seção!
+  if (midiSlides[idx].cueType) {
+    for (let j = idx + 1; j < midiSlides.length; j++) {
+      if (midiSlides[j].cueType) break;
+      midiSlides[j].skipped = newState;
+    }
+  }
+  renderMidiSlidesList();
+}
+
+// Injeta o botão "✓ Manter / ✕ Cortar" em cada slide da aba Construtor de VS & Mapa
+const _prevRenderMidiSlidesV700 = renderMidiSlidesList;
+renderMidiSlidesList = function () {
+  _prevRenderMidiSlidesV700();
+  if (!Array.isArray(midiSlides) || midiSlides.length === 0) return;
+
+  midiSlides.forEach((sl, idx) => {
+    const row = document.getElementById(`midi-slide-row-${idx}`);
+    if (!row) return;
+    row.classList.toggle("opacity-45", !!sl.skipped);
+    const txtDiv = row.querySelector("div.text-xs.text-white");
+    if (txtDiv) txtDiv.classList.toggle("line-through", !!sl.skipped);
+
+    const rightBox = row.querySelector("div.flex.items-center.gap-1\\.5.shrink-0");
+    if (rightBox && !rightBox.querySelector(".btn-cut-slide")) {
+      const btnCut = document.createElement("button");
+      btnCut.type = "button";
+      btnCut.onclick = (ev) => { ev.stopPropagation(); toggleMidiSlideSkip(idx); };
+      btnCut.className = sl.skipped
+        ? "btn-cut-slide px-2 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-black shadow"
+        : "btn-cut-slide px-2 py-1 rounded-lg bg-slate-900 hover:bg-rose-600/30 border border-slate-700 text-emerald-300 text-[10px] font-bold";
+      btnCut.title = "Corte Não-Destrutivo: salva no JSON para pular este trecho no DOXA VS e fatiar no REAPER sem alterar o áudio original";
+      btnCut.textContent = sl.skipped ? "✂️ Cortado" : "✓ Manter";
+      rightBox.prepend(btnCut);
+    }
+  });
+};
+
+// Ignora slides cortados no .TXT do Holyrics
+const _prevBuildHolyricsTxtV700 = buildHolyricsSlidesTxtContent;
+buildHolyricsSlidesTxtContent = function () {
+  if (Array.isArray(midiSlides) && midiSlides.length > 0 && midiSlides.some(s => s.skipped)) {
+    const mode = document.getElementById("midi-trigger-mode")?.value || "HOLYRICS_C2_D2_36";
+    const isC2D2Mode = mode.startsWith("HOLYRICS_C2_D2");
+    const blocks = [];
+    midiSlides.forEach(sl => {
+      if (sl.skipped) return;
+      const raw = String(sl.text || "").trim();
+      if (!raw) return;
+      if (isInstrumentalOrBlackoutSlide(sl) && isC2D2Mode) return;
+      blocks.push(raw);
+    });
+    return blocks.join("\r\n\r\n");
+  }
+  return _prevBuildHolyricsTxtV700();
+};
+
+// ============================================================================
+// EXPORTAÇÃO DO CONSTRUTOR DE MEDLEY: HOLYRICS .TXT + CIFRA UNIFICADA + PDF
+// ============================================================================
+function getMedleyTransitionLabel(transType) {
+  if (transType === "PAD_8") return "Transição: Ponte Continuous Pad (8 compassos)";
+  if (transType === "PAD_4") return "Transição: Ponte Continuous Pad (4 compassos)";
+  if (transType === "CROSSFADE_4") return "Transição: Crossfade suave (4 segundos)";
+  return "Transição: Corte seco / Emenda direta";
+}
+
+function stripChordsToCleanLyricBlocks(rawTxt) {
+  const decoded = (typeof decodeHtmlEntitiesClean === "function") ? decodeHtmlEntitiesClean(rawTxt) : String(rawTxt || "");
+  const lines = decoded.replace(/\r\n/g, "\n").replace(/\{\{C:|\}\}/g, "").split("\n");
+  const blocks = [];
+  let cur = [];
+  lines.forEach(ln => {
+    const tr = ln.trim();
+    if (!tr) {
+      if (cur.length) { blocks.push(cur.join("\n")); cur = []; }
+      return;
+    }
+    if (/^\[.*\]$/.test(tr)) {
+      if (cur.length) { blocks.push(cur.join("\n")); cur = []; }
+      return;
+    }
+    if (typeof isChordLine === "function" && isChordLine(ln)) return;
+    cur.push(tr);
+    if (cur.length >= 2) { blocks.push(cur.join("\n")); cur = []; }
+  });
+  if (cur.length) blocks.push(cur.join("\n"));
+  return blocks;
+}
+
+function transposeRawChordTextLines(rawTxt, semitones) {
+  const decoded = (typeof decodeHtmlEntitiesClean === "function") ? decodeHtmlEntitiesClean(rawTxt) : String(rawTxt || "");
+  const clean = decoded.replace(/\r\n/g, "\n").replace(/\{\{C:|\}\}/g, "");
+  if (!semitones) return clean;
+  return clean.split("\n").map(line => {
+    if (typeof isChordLine === "function" && isChordLine(line)) {
+      return line.replace(/([A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\+|°|º)?(?:2|4|5|6|7|9|11|13|M|\+|-)*?(?:\([#b+-]?\d+(?:\/[#b+-]?\d+)*\))?(?:\/[A-G][#b]?)?)(?=\s|$|[)\],/|-])/g, m => {
+        if (typeof isMusicalChordToken === "function" && !isMusicalChordToken(m)) return m;
+        return transposeChordToken(m, semitones);
+      });
+    }
+    return line;
+  }).join("\n");
+}
+
+function findCueLabelAtSec(songName, secVal) {
+  if (!secVal || secVal <= 0) return "";
+  const cues = medleySectionsCache[normalizeSongKey(songName)] || [];
+  const hit = cues.find(c => Math.abs((Number(c.timeSec) || 0) - Number(secVal)) < 0.8);
+  return hit ? String(hit.cueType || "") : "";
+}
+
+function sliceChordTextByCueLabels(rawTxt, startCue, endCue) {
+  if (!rawTxt || (!startCue && !endCue)) return rawTxt || "";
+  const lines = String(rawTxt).replace(/\r\n/g, "\n").split("\n");
+  const norm = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+  const secRe = /^\s*(\[.*?\]|(?:intro|introducao|verso|primeira\s+parte|segunda\s+parte|terceira\s+parte|pre[\s-]*refrao|refrao|coro|ponte|bridge|instrumental|solo|final|fim).*?):?\s*$/i;
+
+  const sNorm = norm(startCue);
+  const eNorm = norm(endCue);
+  let startLine = 0;
+  let endLine = lines.length;
+
+  if (sNorm) {
+    const idx = lines.findIndex(ln => {
+      const m = ln.trim().match(secRe);
+      if (!m) return false;
+      const n = norm(m[1]);
+      return n === sNorm || n.includes(sNorm) || sNorm.includes(n);
+    });
+    if (idx >= 0) startLine = idx;
+  }
+  if (eNorm) {
+    for (let i = startLine + 1; i < lines.length; i++) {
+      const m = lines[i].trim().match(secRe);
+      if (!m) continue;
+      const n = norm(m[1]);
+      if (n === eNorm || n.includes(eNorm) || eNorm.includes(n)) {
+        endLine = i;
+        break;
+      }
+    }
+  }
+  return lines.slice(startLine, endLine).join("\n").trim() || rawTxt;
+}
+
+async function buildActiveMedleyUnifiedArtifacts() {
+  if (!activeMedley || !Array.isArray(activeMedley.blocks) || activeMedley.blocks.length === 0) {
+    alert("Adicione pelo menos 1 música no Construtor de Medley primeiro.");
+    return null;
+  }
+  const savedMidis = (await dbGet("catalog", "midiAutomations")) || {};
+  const holyricsSections = [];
+  const chordSections = [];
+  const routeSummary = [];
+
+  for (let i = 0; i < activeMedley.blocks.length; i++) {
+    const b = activeMedley.blocks[i];
+    const isLast = i === activeMedley.blocks.length - 1;
+    const effKey = transposeChordToken(b.origKey || "C", b.semitones || 0);
+    const startSec = Math.max(0, Number(b.startSec) || 0);
+    const endSec = Math.max(0, Number(b.endSec) || 0);
+    const startCue = findCueLabelAtSec(b.musica, startSec);
+    const endCue = findCueLabelAtSec(b.musica, endSec);
+    const catSong = findFullSongByName(b.musica);
+    const info = getResolvedSongDetails(catSong || { musica: b.musica, autor: b.autor || "", tom: b.origKey || "-" });
+
+    routeSummary.push({
+      ordem: i + 1,
+      musica: b.musica,
+      autor: info.autor || b.autor || "",
+      origKey: b.origKey || "-",
+      effKey,
+      semitones: b.semitones || 0,
+      bpm: b.origBpm || 120,
+      corte: (startSec > 0 || endSec > 0) ? `${startCue || formatSecToMmSs(startSec)} -> ${endCue || (endSec > 0 ? formatSecToMmSs(endSec) : "Fim")}` : "Completa",
+      transicao: isLast ? "Final do Medley" : getMedleyTransitionLabel(b.transitionType || "PAD_4")
+    });
+
+    // 1. Cifra recortada e transposta para o Tom Final
+    let rawChord = "";
+    if (typeof extractAndCacheSongChordText === "function") {
+      try { rawChord = await extractAndCacheSongChordText(info); } catch (e) {}
+    }
+    const slicedChord = sliceChordTextByCueLabels(rawChord, startCue, endCue);
+    const transposedChord = slicedChord
+      ? transposeRawChordTextLines(slicedChord, b.semitones || 0)
+      : "(Cifra .TXT não encontrada no banco para esta música)";
+
+    let chordHeader = `============================================================\n` +
+      `${i + 1}. ${b.musica.toUpperCase()}  |  Tom: ${effKey} (${b.semitones >= 0 ? "+" + b.semitones : b.semitones} st)  |  ${b.origBpm || 120} BPM\n` +
+      `============================================================\n`;
+    let chordFooter = !isLast ? `\n\n>>> [${getMedleyTransitionLabel(b.transitionType || "PAD_4")}] <<<\n` : "";
+    chordSections.push(chordHeader + transposedChord + chordFooter);
+
+    // 2. Slides da Letra para o Holyrics (.TXT)
+    let autoData = null;
+    if (b.folderRef && !String(b.folderRef).startsWith("LOCAL::")) {
+      autoData = await dbGet("catalog", "vsAuto_" + b.folderRef);
+      if (!autoData && navigator.onLine && scriptUrl) {
+        try {
+          const r = await fetch(`${scriptUrl}?action=obterAutomacaoMusica&folderRef=${encodeURIComponent(b.folderRef)}&musica=${encodeURIComponent(b.musica)}`);
+          const d = await r.json();
+          if (d && d.status === "ok" && d.found && d.automacao) {
+            autoData = d.automacao;
+            await dbPut("catalog", "vsAuto_" + b.folderRef, autoData);
+          }
+        } catch (e) {}
+      }
+    }
+    if (!autoData) autoData = savedMidis[normalizeSongKey(b.musica)] || null;
+
+    let lyricBlocks = [];
+    if (autoData && Array.isArray(autoData.slides) && autoData.slides.length > 0) {
+      lyricBlocks = autoData.slides
+        .filter(sl => {
+          if (sl.skipped) return false;
+          const t = Number(sl.timeSec) || 0;
+          if (startSec > 0 && t < startSec - 0.5) return false;
+          if (endSec > startSec && t >= endSec - 0.2) return false;
+          const txt = String(sl.text || "").trim();
+          if (!txt || /^\[\s*(instrumental|solo|interl[uú]dio|tela\s*preta)\s*\]$/i.test(txt)) return false;
+          return true;
+        })
+        .map(sl => String(sl.text || "").trim());
+    }
+    if (lyricBlocks.length === 0 && slicedChord) {
+      lyricBlocks = stripChordsToCleanLyricBlocks(slicedChord);
+    }
+    if (lyricBlocks.length > 0) {
+      holyricsSections.push(lyricBlocks.join("\r\n\r\n"));
+    }
+  }
+
+  return {
+    nome: activeMedley.nome || "Medley_DOXA",
+    holyricsTxt: holyricsSections.join("\r\n\r\n"),
+    unifiedChordTxt: chordSections.join("\n\n"),
+    routeSummary
+  };
+}
+
+async function exportActiveMedleyHolyricsTxt() {
+  const art = await buildActiveMedleyUnifiedArtifacts();
+  if (!art) return;
+  if (!art.holyricsTxt.trim()) {
+    alert("Nenhuma letra encontrada nas músicas deste medley (salve a letra no Construtor de VS & Mapa ou a cifra .TXT no Banco).");
+    return;
+  }
+  const safeName = sanitizeFileSystemName(`Medley_${art.nome}_Holyrics.txt`, "Medley_Holyrics.txt", "txt");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([art.holyricsTxt], { type: "text/plain;charset=utf-8" }));
+  a.download = safeName;
+  a.click();
+}
+
+async function downloadActiveMedleyChordTxt() {
+  const art = await buildActiveMedleyUnifiedArtifacts();
+  if (!art) return;
+  const safeName = sanitizeFileSystemName(`Medley_${art.nome}_Cifra.txt`, "Medley_Cifra.txt", "txt");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([art.unifiedChordTxt], { type: "text/plain;charset=utf-8" }));
+  a.download = safeName;
+  a.click();
+}
+
+async function openActiveMedleyChordInStage() {
+  const art = await buildActiveMedleyUnifiedArtifacts();
+  if (!art) return;
+  ensureBankStageModalExists();
+  const firstTom = art.routeSummary[0] ? art.routeSummary[0].effKey : "C";
+  bankStageActiveSong = {
+    musica: `Medley: ${art.nome}`,
+    autor: art.routeSummary.map(r => r.musica).join(" + "),
+    tom: activeMedley.targetKey || firstTom,
+    tempo: String(activeMedley.targetBpm || (art.routeSummary[0] ? art.routeSummary[0].bpm : 120))
+  };
+  bankStageToneOffset = 0;
+  bankStageRawText = art.unifiedChordTxt;
+
+  document.getElementById("bank-stage-title").textContent = bankStageActiveSong.musica;
+  document.getElementById("bank-stage-subtitle").textContent = bankStageActiveSong.autor;
+  document.getElementById("bank-stage-tom-badge").textContent = `Tom: ${bankStageActiveSong.tom}`;
+
+  const modal = document.getElementById("bank-stage-modal");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+  renderBankStageChordContent();
+}
+
+async function exportActiveMedleyPdf() {
+  const art = await buildActiveMedleyUnifiedArtifacts();
+  if (!art) return;
+  if (typeof PDFLib === "undefined") {
+    alert("Biblioteca PDF ainda carregando. Tente novamente em alguns segundos.");
+    return;
+  }
+  try {
+    const pdfDoc = await PDFLib.PDFDocument.create();
+    const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+    const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+    const fontMono = await pdfDoc.embedFont(PDFLib.StandardFonts.Courier);
+    const fontMonoBold = await pdfDoc.embedFont(PDFLib.StandardFonts.CourierBold);
+
+    const W = 595.28, H = 841.89;
+    let page = pdfDoc.addPage([W, H]);
+
+    // Cabeçalho Preto & Dourado DOXA
+    page.drawRectangle({ x: 0, y: H - 92, width: W, height: 92, color: PDFLib.rgb(0.05, 0.05, 0.07) });
+    page.drawRectangle({ x: 0, y: H - 96, width: W, height: 4, color: PDFLib.rgb(0.83, 0.68, 0.22) });
+    page.drawText("DOXA - MEDLEY OFICIAL (ROTEIRO & CIFRA)", { x: 36, y: H - 36, size: 15, font: fontBold, color: PDFLib.rgb(0.91, 0.78, 0.45) });
+    page.drawText(sanitizePdfWinAnsi(art.nome), { x: 36, y: H - 58, size: 13, font: fontBold, color: PDFLib.rgb(1, 1, 1) });
+    page.drawText(sanitizePdfWinAnsi(`Tom Alvo: ${activeMedley.targetKey || "Original/Modulado"}  |  ${art.routeSummary.length} musicas`), { x: 36, y: H - 78, size: 10, font: fontReg, color: PDFLib.rgb(0.82, 0.82, 0.85) });
+
+    // Mapa / Roteiro do Medley
+    let y = H - 122;
+    art.routeSummary.forEach(item => {
+      if (y < 90) { page = pdfDoc.addPage([W, H]); y = H - 48; }
+      page.drawRectangle({ x: 36, y: y - 28, width: W - 72, height: 40, color: PDFLib.rgb(0.97, 0.96, 0.93), borderColor: PDFLib.rgb(0.83, 0.68, 0.22), borderWidth: 0.7 });
+      const l1 = sanitizePdfWinAnsi(`${item.ordem}. ${item.musica}   |   Tom: ${item.origKey} -> ${item.effKey} (${item.semitones >= 0 ? "+" + item.semitones : item.semitones} st)   |   ${item.bpm} BPM`);
+      const l2 = sanitizePdfWinAnsi(`Corte: ${item.corte}   |   ${item.transicao}`);
+      page.drawText(l1.slice(0, 92), { x: 44, y: y - 4, size: 10, font: fontBold, color: PDFLib.rgb(0.08, 0.08, 0.1) });
+      page.drawText(l2.slice(0, 100), { x: 44, y: y - 19, size: 8.5, font: fontReg, color: PDFLib.rgb(0.4, 0.3, 0.08) });
+      y -= 48;
+    });
+
+    // Cifra Unificada Cortada e Transposta
+    page = pdfDoc.addPage([W, H]);
+    y = H - 42;
+    const lines = art.unifiedChordTxt.replace(/\r\n/g, "\n").split("\n");
+    lines.forEach(rawLn => {
+      if (y < 44) {
+        page = pdfDoc.addPage([W, H]);
+        y = H - 42;
+      }
+      const cleanLn = sanitizePdfWinAnsi(rawLn);
+      if (!cleanLn) { y -= 10; return; }
+      const isHeader = cleanLn.startsWith("===") || cleanLn.startsWith(">>>");
+      const isChd = !isHeader && (typeof isChordLine === "function" && isChordLine(rawLn));
+      const isSec = !isHeader && /^\[.*\]$/.test(cleanLn);
+
+      const fnt = (isHeader || isChd || isSec) ? fontMonoBold : fontMono;
+      const col = isChd
+        ? PDFLib.rgb(0.80, 0.12, 0.12)
+        : (isHeader ? PDFLib.rgb(0.60, 0.43, 0.05) : (isSec ? PDFLib.rgb(0.06, 0.45, 0.25) : PDFLib.rgb(0.1, 0.1, 0.12)));
+
+      page.drawText(cleanLn.slice(0, 90), { x: 36, y, size: isHeader ? 9.5 : 9, font: fnt, color: col });
+      y -= isHeader ? 14 : 12;
+    });
+
+    const pdfBytes = await pdfDoc.save();
+    const safePdf = sanitizeFileSystemName(`Medley_DOXA_${art.nome}.pdf`, "Medley_DOXA.pdf", "pdf");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+    a.download = safePdf;
+    a.click();
+  } catch (e) {
+    alert("Erro ao gerar PDF do Medley: " + (e.message || e));
+  }
+}
