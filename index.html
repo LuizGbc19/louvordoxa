@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA" />
   <title>DOXA — Equipe de Louvor e Adoração</title>
-  <link rel="manifest" href="./manifest.json?v=7.0.2" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=7.0.2" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=7.0.2" />
+  <link rel="manifest" href="./manifest.json?v=7.0.7" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=7.0.7" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=7.0.7" />
   <script>
     window.__DOXA_ICON_PNG__ = "./Logo.png";
     window.__doxaWaitingSw = null;
@@ -21,7 +21,7 @@
         window.location.reload();
       }
     };
-    window.DOXA_APP_VERSION = "7.0.2";
+    window.DOXA_APP_VERSION = "7.0.7";
     window.forceClearPwaCacheAndReload = async function() {
       try {
         if ("caches" in window) {
@@ -65,7 +65,7 @@
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="./css/theme.css?v=7.0.2" />
+  <link rel="stylesheet" href="./css/theme.css?v=7.0.7" />
 </head>
 <body class="min-h-screen flex flex-col relative">
 
@@ -73,7 +73,7 @@
   <div id="pwa-update-banner" class="hidden fixed top-0 left-0 right-0 z-[100] bg-black border-b-2 border-amber-400 px-4 py-2.5 items-center justify-between gap-3 shadow-2xl">
     <div class="flex items-center gap-2 text-xs font-extrabold text-amber-300">
       <i class="fa-solid fa-sparkles"></i>
-      <span>Nova versão do DOXA (v7.0.2) disponível!</span>
+      <span>Nova versão do DOXA (v7.0.7) disponível!</span>
     </div>
     <button type="button" onclick="applyPwaUpdateNow()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black uppercase">Atualizar Agora</button>
   </div>
@@ -126,7 +126,7 @@
         </div>
       </div>
     </div>
-    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v7.0.2</div>
+    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v7.0.7</div>
   </div>
 
   <!-- MENU LATERAL (☰) -->
@@ -136,7 +136,7 @@
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-black border border-zinc-700 flex items-center justify-center text-white font-black">DX</div>
-          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">DOXA v7.0.2</span></div>
+          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">DOXA v7.0.7</span></div>
         </div>
         <button onclick="closeSideDrawer()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -149,8 +149,8 @@
           <span class="flex items-center gap-3"><i class="fa-solid fa-calendar-days w-5 text-center text-amber-400"></i><span>Repertórios / Cultos</span></span>
           <span id="drawer-badge-repertorios" class="text-xs px-2 py-0.5 rounded-full bg-slate-800">0</span>
         </button>
-       <button onclick="switchTabFromDrawer('midi')" id="drawer-tab-midi" class="w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800">
-          <span class="flex items-center gap-3"><i class="fa-solid fa-wand-magic-sparkles w-5 text-center text-cyan-400"></i><span>Construtor de VS & Mapa</span></span>
+        <button onclick="switchTabFromDrawer('midi')" id="drawer-tab-midi" class="w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800">
+          <span class="flex items-center gap-3"><i class="fa-solid fa-wand-magic-sparkles w-5 text-center text-cyan-400"></i><span>Construtor de VS &amp; Mapa</span></span>
           <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-900/60 text-cyan-200 font-bold">Novo</span>
         </button>
         <button onclick="switchTabFromDrawer('vs')" id="drawer-tab-vs" class="w-full px-3.5 py-2.5 rounded-xl text-left text-sm font-semibold flex items-center justify-between text-slate-300 hover:bg-slate-800">
@@ -170,7 +170,7 @@
             <span id="drawer-offline-count" class="text-[10px] px-2 py-0.5 rounded-full bg-teal-900/60 text-teal-200">Ativo</span>
           </button>
           <button onclick="forceClearPwaCacheAndReload()" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-bold text-amber-300 hover:bg-slate-800 flex items-center justify-between">
-            <span class="flex items-center gap-3"><i class="fa-solid fa-arrows-rotate w-5 text-center"></i><span>Atualizar App (v7.0.2)</span></span>
+            <span class="flex items-center gap-3"><i class="fa-solid fa-arrows-rotate w-5 text-center"></i><span>Atualizar App (v7.0.7)</span></span>
             <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Cache</span>
           </button>
           <button onclick="closeSideDrawer(); showLandingScreen();" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-slate-400 hover:bg-slate-800 flex items-center gap-3">
@@ -241,7 +241,7 @@
           </div>
           <button onclick="toggleMobileFilters()" class="md:hidden px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold flex items-center gap-1.5"><i class="fa-solid fa-sliders text-indigo-400"></i><span>Filtros</span></button>
         </div>
-       <div id="filters-panel" class="hidden md:block space-y-2.5">
+        <div id="filters-panel" class="hidden md:block space-y-2.5">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
             <select id="filter-tag" onchange="resetPageAndRenderSongs()" class="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white"><option value="">Todas as Categorias</option></select>
             <select id="filter-tom" onchange="resetPageAndRenderSongs()" class="w-full px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white"><option value="">Todos os Tons</option></select>
@@ -295,7 +295,7 @@
               <tr class="bg-slate-800/70 text-slate-400 text-xs uppercase border-b border-slate-800">
                 <th class="py-3 px-4">Música / Autor</th><th class="py-3 px-3 text-center">Tom</th><th class="py-3 px-3 text-center">Tempo</th>
                 <th class="py-3 px-4">Categorias</th><th class="py-3 px-3 text-center">Dificuldade</th><th class="py-3 px-4">Ref. Bíblica</th>
-                <th class="py-3 px-3 text-center">Vezes</th><th class="py-3 px-4 text-right">Cifras, Download & Ações</th>
+                <th class="py-3 px-3 text-center">Vezes</th><th class="py-3 px-4 text-right">Cifras, Download &amp; Ações</th>
               </tr>
             </thead>
             <tbody id="songs-tbody" class="divide-y divide-slate-800/70 text-sm"></tbody>
@@ -306,7 +306,6 @@
 
     <!-- ABA 2 UNIFICADA: REPERTÓRIOS + MODO PALCO INTEGRADO ABAIXO -->
     <section id="view-repertorios" class="hidden space-y-5">
-      <!-- PARTE SUPERIOR: CALENDÁRIO + RESUMO DO CULTO EM QUESTÃO -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div class="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
           <div class="flex items-center justify-between">
@@ -340,13 +339,12 @@
         </div>
       </div>
 
-      <!-- PARTE INFERIOR: MODO PALCO & CIFRAS DO CULTO SELECIONADO -->
       <div id="palco-inline-section" class="space-y-4 pt-2 border-t border-slate-800/80">
         <div class="bg-slate-900 border border-emerald-500/30 rounded-2xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-lg">
           <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-300 text-lg shrink-0"><i class="fa-solid fa-guitar"></i></div>
             <div>
-              <h2 class="text-base sm:text-lg font-extrabold text-white">Modo Palco & Cifras do Culto</h2>
+              <h2 class="text-base sm:text-lg font-extrabold text-white">Modo Palco &amp; Cifras do Culto</h2>
               <p class="text-xs text-slate-400">Selecione qualquer culto no calendário acima ou na lista ao lado para abrir todas as cifras</p>
             </div>
           </div>
@@ -366,7 +364,7 @@
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-cyan-600/20 border border-cyan-500/40 flex items-center justify-center text-cyan-300 text-lg"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
           <div>
-            <h2 class="text-base sm:text-lg font-extrabold text-white">Construtor de VS & Mapa</h2>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">Construtor de VS &amp; Mapa</h2>
             <p class="text-xs text-slate-400">Monte o mapa de seções, defina cortes não-destrutivos (JSON), gere a Guia falada e os slides .MID/.TXT para o Holyrics</p>
           </div>
         </div>
@@ -409,7 +407,6 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <!-- COLUNA ESQUERDA: PLAYER YOUTUBE/ÁUDIO + GABARITO DE LETRA -->
         <div class="lg:col-span-5 space-y-4">
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
             <div class="flex items-center justify-between">
@@ -430,7 +427,6 @@
             <audio id="midi-local-audio" controls class="hidden w-full h-9"></audio>
           </div>
 
-          <!-- GABARITO HOLYRICS -->
           <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-extrabold uppercase text-cyan-300">2. Letra / Gabarito Holyrics</span>
@@ -449,7 +445,6 @@
           </div>
         </div>
 
-        <!-- COLUNA DIREITA: MARCADOR DE TEMPO DOS SLIDES (TAP AO VIVO) -->
         <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg flex flex-col">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
             <div>
@@ -501,7 +496,6 @@
         }
       </style>
 
-      <!-- CABEÇALHO DOXA VS LIVE (MOISES EDITION) -->
       <div class="bg-[#09090d] border border-amber-500/35 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-lg">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300 text-lg">
@@ -512,7 +506,7 @@
               <h2 class="text-base sm:text-lg font-black text-white">DOXA VS Live — Mixer Multitrack</h2>
               <span id="vs-mode-badge" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Moises WebAudio 0ms</span>
             </div>
-            <p class="text-[11px] text-slate-400">Faders verticais agrupados • Download em fila (3x) com cache offline automático • Waveform & Loop A-B</p>
+            <p class="text-[11px] text-slate-400">Faders verticais agrupados • Download em fila (3x) com cache offline automático • Waveform &amp; Loop A-B</p>
           </div>
         </div>
         <div class="flex flex-wrap items-center gap-1.5">
@@ -524,14 +518,12 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <!-- COLUNA ESQUERDA: SETLIST / PASTAS VS -->
         <div class="lg:col-span-3 bg-[#09090d] border border-slate-800 rounded-2xl p-3.5 space-y-2.5 shadow-lg flex flex-col max-h-[70vh]">
-          <h3 class="text-xs font-black uppercase tracking-wider text-amber-300"><i class="fa-solid fa-folder-open mr-1.5"></i>Setlist & Pastas VS (<span id="vs-folders-count">0</span>)</h3>
+          <h3 class="text-xs font-black uppercase tracking-wider text-amber-300"><i class="fa-solid fa-folder-open mr-1.5"></i>Setlist &amp; Pastas VS (<span id="vs-folders-count">0</span>)</h3>
           <input type="text" id="vs-search-input" oninput="renderVsFoldersList()" placeholder="Buscar música na pasta VS..." class="w-full px-3 py-2 bg-black border border-slate-700 rounded-xl text-xs text-white" />
           <div id="vs-folders-list" class="flex-1 overflow-y-auto custom-scroll space-y-1.5 pr-1"></div>
         </div>
 
-        <!-- COLUNA DIREITA: MESA ESTILO MOISES AO VIVO -->
         <div class="lg:col-span-9 space-y-3">
           <div id="vs-mixer-empty" class="bg-[#09090d] border border-slate-800 rounded-2xl p-10 text-center space-y-2">
             <i class="fa-solid fa-headphones text-3xl text-amber-400/70"></i>
@@ -540,7 +532,6 @@
           </div>
 
           <div id="vs-mixer-container" class="hidden space-y-3">
-            <!-- TOPO DA MÚSICA + PRESETS L/R + AÇÕES -->
             <div class="bg-[#09090d] border border-amber-500/35 rounded-2xl p-3.5 space-y-3 shadow-xl">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="min-w-0">
@@ -559,7 +550,6 @@
                 </div>
               </div>
 
-              <!-- PRESETS L/R (PADRÃO DOXA: L=BANDA | R=CLICK/GUIA/VOZ) -->
               <div class="flex flex-wrap items-center gap-1.5 bg-black border border-slate-800 rounded-xl p-2">
                 <span class="text-[10px] font-black uppercase text-slate-400 mr-1">Saída L/R:</span>
                 <button type="button" id="btn-preset-PALCO_DOXA" onclick="applyVsPanPreset('PALCO_DOXA')" class="px-2.5 py-1.5 rounded-lg bg-amber-500 text-black text-[11px] font-black">Palco DOXA (L=Banda | R=Click/Guia/Voz)</button>
@@ -567,7 +557,6 @@
                 <button type="button" id="btn-preset-ESTUDO" onclick="applyVsPanPreset('ESTUDO')" class="px-2.5 py-1.5 rounded-lg bg-black border border-slate-700 text-slate-300 text-[11px] font-bold">🎧 Estudo (Centro C)</button>
               </div>
 
-              <!-- BARRA DE PROGRESSO DO DOWNLOAD EM FILA -->
               <div id="vs-loading-bar-wrap" class="hidden bg-black border border-amber-500/35 rounded-xl p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between text-xs font-bold">
                   <span id="vs-loading-text" class="text-amber-300 truncate">Preparando faixas...</span>
@@ -578,7 +567,6 @@
                 </div>
               </div>
 
-              <!-- WAVEFORM INTERATIVA + PLAYHEAD + LOOP A-B -->
               <div class="bg-black border border-slate-800 rounded-2xl p-2.5 space-y-2">
                 <canvas id="vs-waveform-canvas" onclick="window.doxaVsWaveformClick(event)" class="w-full h-22 rounded-xl cursor-pointer block"></canvas>
                 <div id="vs-sections-bar" class="hidden flex items-center gap-1.5 overflow-x-auto custom-scroll py-1"></div>
@@ -614,7 +602,6 @@
                 </div>
                 <input type="range" id="vs-master-seek" min="0" max="100" step="0.1" value="0" oninput="seekMasterVs(this.value)" class="w-full accent-amber-500 h-1.5 cursor-pointer" />
 
-                <!-- LOOP A-B + VELOCIDADE -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-900">
                   <div class="flex flex-wrap items-center gap-1.5">
                     <button type="button" onclick="window.doxaVsSetLoopPoint('A')" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 text-[11px] font-black">Marcar A</button>
@@ -632,7 +619,6 @@
                 </div>
               </div>
 
-              <!-- TRANSPORTE AO VIVO + BOTÕES DE EMERGÊNCIA -->
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <button type="button" id="btn-vs-master-play" onclick="toggleMasterVsPlay()" class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 via-amber-500 to-amber-600 text-black text-xl font-black shadow-lg flex items-center justify-center transition active:scale-95">
@@ -654,7 +640,6 @@
                 </div>
               </div>
 
-              <!-- PLAYER NATIVO DO PRÉ-MIX 1 WAV (MODO LEVE / IPHONE) -->
               <div id="vs-bounce-player-wrap" class="hidden bg-black border border-emerald-500/40 rounded-xl p-2.5 space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                   <span class="font-black text-emerald-400">📱 Pré-Mix Estéreo L/R (1 Arquivo WAV — Modo Leve / Tela Bloqueada)</span>
@@ -664,7 +649,6 @@
               </div>
             </div>
 
-            <!-- SUB-ABAS INTEGRADAS: MIXER | CIFRA (.TXT) | LETRA SINCRONIZADA (JSON) -->
             <div class="bg-[#09090d] border border-slate-800 rounded-2xl p-3 space-y-3 shadow-xl">
               <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
                 <div class="flex items-center gap-1.5">
@@ -675,13 +659,11 @@
                 <span class="text-[10px] text-slate-400">Atalhos: Espaço (Play) • L (Loop) • F (Fade 5s) • V (Só Voz)</span>
               </div>
 
-              <!-- SUB-ABA 1: MIXER VERTICAL ESTILO MOISES -->
               <div id="vs-subview-mixer" class="space-y-2.5">
                 <div id="vs-moises-faders" class="flex gap-2.5 overflow-x-auto custom-scroll pb-2"></div>
                 <div id="vs-expanded-group-box" class="hidden bg-[#050507] border border-amber-500/35 rounded-2xl p-3"></div>
               </div>
 
-              <!-- SUB-ABA 2: CIFRA .TXT INTEGRADA COM TRANSPOSIÇÃO -->
               <div id="vs-subview-cifra" class="hidden space-y-2.5">
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-black border border-slate-800 rounded-xl px-3 py-2">
                   <div class="flex items-center gap-1.5">
@@ -698,7 +680,6 @@
                 <pre id="vs-chord-tab-pre" class="bg-black border border-slate-800 rounded-xl p-4 max-h-[520px] overflow-y-auto custom-scroll font-mono text-sm leading-relaxed whitespace-pre-wrap text-slate-100 select-text">Carregando cifra...</pre>
               </div>
 
-              <!-- SUB-ABA 3: LETRA SINCRONIZADA (doxa_automacao.json) -->
               <div id="vs-subview-letra" class="hidden space-y-2.5">
                 <div class="bg-black border border-amber-500/40 rounded-2xl p-4 text-center space-y-1.5">
                   <div id="vs-live-lyric-cur" class="text-lg sm:text-xl font-black text-white whitespace-pre-line">Aguardando letra sincronizada...</div>
@@ -756,8 +737,8 @@
         <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3"><h3 class="text-xs font-bold uppercase text-emerald-400">Por Categoria</h3><div id="report-tags" class="space-y-2 max-h-80 overflow-y-auto custom-scroll"></div></div>
       </div>
     </section>
-<!-- Controles de Palco integrados na barra fixa do Palco; MIDI USB e Sync Palco movidos para a aba Painéis -->
-    <!-- MINI-PLAYER FLUTUANTE DE VS (APARECE QUANDO O VS ESTÁ TOCANDO FORA DA ABA VS) -->
+
+    <!-- MINI-PLAYER FLUTUANTE DE VS -->
     <div id="floating-vs-miniplayer" class="hidden fixed bottom-16 md:bottom-4 left-3 right-3 md:left-auto md:right-5 md:w-96 z-40 bg-slate-950/95 border border-purple-500/60 rounded-2xl p-3 shadow-2xl backdrop-blur flex items-center justify-between gap-3">
       <div class="min-w-0 flex-1">
         <span class="text-[10px] font-extrabold uppercase text-purple-400 block"><i class="fa-solid fa-sliders mr-1"></i>VS Tocando em 2º Plano</span>
@@ -777,20 +758,20 @@
         <i class="fa-solid fa-music text-sm"></i><span>Músicas</span>
       </button>
       <button type="button" onclick="switchTab('repertorios')" id="bnav-repertorios" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
-        <i class="fa-solid fa-guitar text-sm"></i><span>Culto & Palco</span>
+        <i class="fa-solid fa-guitar text-sm"></i><span>Culto &amp; Palco</span>
       </button>
       <button type="button" onclick="switchTab('vs')" id="bnav-vs" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
         <i class="fa-solid fa-sliders text-sm"></i><span>DOXA VS</span>
       </button>
       <button type="button" onclick="switchTab('midi')" id="bnav-midi" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
-        <i class="fa-solid fa-wand-magic-sparkles text-sm"></i><span>VS & Mapa</span>
+        <i class="fa-solid fa-wand-magic-sparkles text-sm"></i><span>VS &amp; Mapa</span>
       </button>
       <button type="button" onclick="openSideDrawer()" class="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-400 font-semibold text-[10px]">
         <i class="fa-solid fa-bars text-sm"></i><span>Menu</span>
       </button>
     </nav>
 
-    <!-- BARRA FLUTUANTE: CADERNO DE ENSAIO RÁPIDO (SELEÇÃO MÚLTIPLA DE MÚSICAS) -->
+    <!-- BARRA FLUTUANTE: CADERNO DE ENSAIO RÁPIDO -->
     <div id="caderno-ensaio-bar" class="hidden caderno-bar rounded-2xl px-4 py-2.5 flex items-center gap-3">
       <span class="text-xs font-black text-amber-300"><i class="fa-solid fa-book-open mr-1.5"></i>Caderno: <strong id="caderno-count" class="text-white">0</strong> músicas</span>
       <button type="button" onclick="gerarPdfCadernoSelecionado()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black flex items-center gap-1.5"><i class="fa-solid fa-file-pdf"></i><span>Gerar PDF Mesclado</span></button>
@@ -798,7 +779,7 @@
     </div>
   </main>
 
- <!-- MODAL GERADOR DE SESSÃO REAPER (.RPP) -->
+  <!-- MODAL GERADOR DE SESSÃO REAPER (.RPP) -->
   <div id="reaper-modal" class="fixed inset-0 bg-black/85 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-purple-500/40 rounded-2xl max-w-2xl w-full p-5 space-y-4 max-h-[92vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -810,7 +791,6 @@
       </div>
 
       <div class="space-y-3 text-xs">
-        <!-- OPÇÃO 1: VINCULAR PASTA LOCAL DO PC (SALVA DIRETO NA PASTA VS E LÊ DURAÇÃO REAL) -->
         <div class="bg-purple-950/30 border border-purple-500/40 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
           <div class="space-y-0.5">
             <span class="font-extrabold text-purple-200 block">💻 Usando no Notebook? (Carregamento 100% garantido)</span>
@@ -821,13 +801,11 @@
           </button>
         </div>
 
-        <!-- OPÇÃO 2: CAMINHO BASE MANUAL (SE NÃO USAR O SELETOR ACIMA) -->
         <div>
           <label class="block font-bold text-slate-300 mb-1">Ou digite o caminho completo da Pasta VS no PC</label>
           <input type="text" id="reaper-base-path" placeholder="Ex: C:\Users\Luiz\Music\VS ou G:\Meu Drive\VS" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-xs text-white" />
         </div>
 
-        <!-- CONFERÊNCIA E VÍNCULO MANUAL DE PASTA POR MÚSICA -->
         <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="font-bold text-amber-300 uppercase text-[11px]">Vínculo de Pastas do Repertório</span>
@@ -853,7 +831,6 @@
           </div>
         </div>
 
-        <!-- FORMATO DO PROJETO (CULTOS UNIFICADO vs ABAS V4) -->
         <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3 space-y-2">
           <label class="block font-bold text-amber-300 uppercase text-[11px]">Formato da Sessão no REAPER</label>
           <select id="reaper-export-layout" class="w-full px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white font-semibold">
@@ -862,7 +839,6 @@
           </select>
         </div>
 
-        <!-- PRESETS DE MUTE DE BANDA AO VIVO (ESTILO CONFG SAIDAS) -->
         <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-3 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-bold text-amber-300 uppercase text-[11px]">Músicos Presentes (Mutar no .RPP automaticamente)</span>
@@ -876,7 +852,7 @@
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-bass" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Baixo</span></label>
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-acoustic" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Violão</span></label>
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-electric" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Guitarra</span></label>
-            <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-piano-keys" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Piano & Keys</span></label>
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-piano-keys" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Piano &amp; Keys</span></label>
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-vocals" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Vocais</span></label>
             <label class="flex items-center gap-1.5 cursor-pointer text-slate-200"><input type="checkbox" id="mute-bgv" class="reaper-mute-chk rounded w-3.5 h-3.5" /><span>Back Vocals</span></label>
           </div>
@@ -893,7 +869,6 @@
           </label>
         </div>
 
-        <!-- BARRA DE PROGRESSO DE DOWNLOAD OFFLINE PARA O REAPER -->
         <div id="reaper-progress-wrap" class="hidden bg-slate-950 border border-purple-500/40 rounded-xl p-3 space-y-1.5">
           <div class="flex items-center justify-between text-[11px] font-bold text-purple-300">
             <span id="reaper-progress-text">Baixando arquivos do VS...</span>
@@ -912,13 +887,13 @@
           <i class="fa-solid fa-tablet-screen-button"></i><span>Baixar Painel Remoto (.HTML)</span>
         </button>
         <div class="flex flex-wrap justify-end gap-2">
-        <button onclick="closeReaperModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Fechar</button>
-        <button onclick="downloadVsOfflineAndGenerateReaperRpp()" id="btn-download-reaper-pack" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow" title="Baixa todas as faixas de áudio e MIDI para uma pasta no seu PC, mede a duração exata de cada música e gera o .RPP 100% offline">
-          <i class="fa-solid fa-cloud-arrow-down"></i><span>Baixar VS + MIDI Offline & Gerar .RPP</span>
-        </button>
-        <button onclick="generateReaperRppFile(false)" id="btn-run-reaper-export" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow">
-          <i class="fa-solid fa-sliders"></i><span>Gerar Só Arquivo .RPP</span>
-        </button>
+          <button onclick="closeReaperModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Fechar</button>
+          <button onclick="downloadVsOfflineAndGenerateReaperRpp()" id="btn-download-reaper-pack" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow" title="Baixa todas as faixas de áudio e MIDI para uma pasta no seu PC, mede a duração exata de cada música e gera o .RPP 100% offline">
+            <i class="fa-solid fa-cloud-arrow-down"></i><span>Baixar VS + MIDI Offline &amp; Gerar .RPP</span>
+          </button>
+          <button onclick="generateReaperRppFile(false)" id="btn-run-reaper-export" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow">
+            <i class="fa-solid fa-sliders"></i><span>Gerar Só Arquivo .RPP</span>
+          </button>
         </div>
       </div>
     </div>
@@ -994,7 +969,7 @@
   <div id="pdf-modal" class="fixed inset-0 bg-black/85 z-50 hidden items-center justify-center p-4">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-5 space-y-4">
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-        <h3 id="pdf-modal-title" class="text-base font-bold text-white">Gerador de PDF & Offline</h3>
+        <h3 id="pdf-modal-title" class="text-base font-bold text-white">Gerador de PDF &amp; Offline</h3>
         <button onclick="closePdfModal()" class="text-slate-400"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div id="pdf-merge-status" class="space-y-2 text-xs text-slate-300 max-h-80 overflow-y-auto custom-scroll"></div>
@@ -1025,7 +1000,7 @@
         </div>
         <div><label class="block text-xs text-indigo-300 mb-1">Categorias (separadas por vírgula)</label><input type="text" id="song-categoria" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white" /></div>
         <div><label class="block text-xs text-slate-300 mb-1">Referência Bíblica</label><input type="text" id="song-ref" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white" /></div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
           <div><label class="block text-xs text-slate-300 mb-1">YouTube</label><input type="url" id="song-audio" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white" /></div>
           <div><label class="block text-xs text-amber-400 mb-1">Cifra Club</label><input type="url" id="song-cifra" class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white" /></div>
           <div><label class="block text-xs text-cyan-400 mb-1">Letra (Link Direto)</label><input type="url" id="song-letra" placeholder="https://www.letras.mus.br/..." class="w-full px-3 py-2 bg-slate-800 border border-slate-700 rounded-xl text-sm text-white" /></div>
@@ -1033,15 +1008,15 @@
         </div>
         <div class="pt-2 border-t border-slate-800 space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <label class="text-xs font-extrabold uppercase text-amber-300"><i class="fa-solid fa-file-lines mr-1.5"></i>Cifra em Texto (.TXT) — Palco & PDF Oficial DOXA</label>
+            <label class="text-xs font-extrabold uppercase text-amber-300"><i class="fa-solid fa-file-lines mr-1.5"></i>Cifra em Texto (.TXT) — Palco &amp; PDF Oficial DOXA</label>
             <div class="flex flex-wrap items-center gap-1.5">
               <input type="file" id="song-cifra-txt-file" accept=".txt,text/plain" class="hidden" onchange="importSongTxtFileIntoModal(this)" />
               <button type="button" onclick="document.getElementById('song-cifra-txt-file').click()" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold">📂 Importar .TXT</button>
-              <button type="button" onclick="cleanAndStandardizeSongTxtEditor()" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold">✨ Limpar & Padronizar</button>
+              <button type="button" onclick="cleanAndStandardizeSongTxtEditor()" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-amber-300 text-[11px] font-bold">✨ Limpar &amp; Padronizar</button>
             </div>
           </div>
           <textarea id="song-cifra-txt" rows="9" placeholder="Cole aqui a cifra pura (seções [Intro], [Verso], [Refrão], acordes e letra). Título, Autor, Tom, BPM e Versículo vêm automaticamente da planilha!" class="w-full p-3 bg-black border border-slate-700 rounded-xl text-xs text-white font-mono"></textarea>
-          <p class="text-[10px] text-slate-400">Ao salvar, o DOXA grava <code>Nome da Música.txt</code> na pasta <code>Cifras</code> do Google Drive e já libera o Modo Palco e o PDF Oficial Preto & Dourado.</p>
+          <p class="text-[10px] text-slate-400">Ao salvar, o DOXA grava <code>Nome da Música.txt</code> na pasta <code>Cifras</code> do Google Drive e já libera o Modo Palco e o PDF Oficial Preto &amp; Dourado.</p>
         </div>
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeSongModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold">Cancelar</button>
@@ -1086,8 +1061,7 @@
     </div>
   </div>
 
-
-  <!-- MODAL PAINEL DE DETALHES DA MÚSICA (BANCO DE MÚSICAS EM CARDS) -->
+  <!-- MODAL PAINEL DE DETALHES DA MÚSICA -->
   <div id="song-details-modal" onclick="if(event.target===this) closeSongDetailsModal()" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-end sm:items-center justify-center p-0 sm:p-4">
     <div id="song-details-card" class="bg-slate-900 border-t sm:border border-amber-500/40 rounded-t-3xl sm:rounded-2xl max-w-lg w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto custom-scroll shadow-2xl">
       <div class="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
@@ -1121,21 +1095,21 @@
     </div>
   </div>
 
-  <!-- MÓDULOS DOXA v7.0.2 -->
-  <script src="./js/core.js?v=7.0.2"></script>
-     <script src="./js/medley-pro.js?v=7.0.3"></script>
-  <script src="./js/vs-live.js?v=7.0.2"></script>
-  <script src="./js/gdrum-pro.js?v=7.0.2"></script>
-  <script src="./js/pdf-doxa.js?v=7.0.2"></script>
-  <script src="./js/palco.js?v=7.0.2"></script>
-  <script src="./js/chartbuilder.js?v=7.0.2"></script>
-  <script src="./js/ensaio.js?v=7.0.2"></script>
-  <script src="./js/celula.js?v=7.0.2"></script>
-  <script src="./js/auditoria.js?v=7.0.2"></script>
-  <script src="./js/paineis.js?v=7.0.2"></script>
-  <script src="./js/biblia.js?v=7.0.2"></script>
-  <script src="./js/fundos.js?v=7.0.2"></script>
-  
+  <!-- MÓDULOS DOXA v7.0.7 -->
+  <script src="./js/core.js?v=7.0.7"></script>
+  <script src="./js/medley-pro.js?v=7.0.7"></script>
+  <script src="./js/vs-live.js?v=7.0.7"></script>
+  <script src="./js/gdrum-pro.js?v=7.0.7"></script>
+  <script src="./js/pdf-doxa.js?v=7.0.7"></script>
+  <script src="./js/palco.js?v=7.0.7"></script>
+  <script src="./js/chartbuilder.js?v=7.0.7"></script>
+  <script src="./js/ensaio.js?v=7.0.7"></script>
+  <script src="./js/celula.js?v=7.0.7"></script>
+  <script src="./js/auditoria.js?v=7.0.7"></script>
+  <script src="./js/paineis.js?v=7.0.7"></script>
+  <script src="./js/biblia.js?v=7.0.7"></script>
+  <script src="./js/fundos.js?v=7.0.7"></script>
+
   <script>
     (function() {
       const FALLBACK_VERSES = [
@@ -1193,7 +1167,6 @@
         });
       };
 
-      // Carrega o pt_nbv.json em segundo plano e sorteia um versículo real da Bíblia NBV
       window.addEventListener("load", () => {
         window.sortSideDrawerMenuAlphabetically();
         setTimeout(window.sortSideDrawerMenuAlphabetically, 300);

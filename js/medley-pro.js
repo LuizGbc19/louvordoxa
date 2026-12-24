@@ -1,30 +1,54 @@
 // ============================================================================
-// DOXA v7.0.3 — CONSTRUTOR DE MEDLEY PRO (PATCH MODULAR)
-// Pode ser carregado como ./js/medley-pro.js (após ./js/core.js) OU colado
-// diretamente no final do arquivo ./js/core.js.
+// DOXA v7.0.7 — CONSTRUTOR DE MEDLEY PRO + EDITOR DE CIFRA POR REGIÕES (VS)
+// Carregar como ./js/medley-pro.js (logo após ./js/core.js).
 //
-// Melhorias incluídas:
-// 1. Sincronização completa (Medleys + Pastas VS + Catálogo + JSONs de automação)
-// 2. Correção de vínculo de Cifras, Tom e BPM para pastas "Música - Autor"
-// 3. Exportação de Letra .TXT (Holyrics limpo + Roteiro c/ Regiões) via doxa_automacao.json
-// 4. Exportação das tracks Lyrics (<NOTES>) e Holyrics MIDI (C2/D2) no .RPP do Medley
-// 5. Motor de Transições Naturais (com checkboxes configuráveis):
-//    - Stem-Aware Fades (Bateria/Click secos, Voz/Teclado/Guitarras suaves)
-//    - Crossfade Harmônico de Pad (Tom A -> Tom B na ponte)
-//    - Count-in de 1 compasso (Click + Guia falada "1, 2, 3, 4") antes da próxima música
-//    - Swell de Prato (Reverse Cymbal + Crash no Tempo 1)
-//    - Rampa suave de BPM + Ajuste fino ±0.5s nos cortes Início/Fim
+// Novidades v7.0.7:
+// - Correção definitiva da exibição de Lyrics do Medley no DOXA Remote:
+//   * Track "Lyrics" gerada como Track 1 (antes de "Holyrics MIDI" e fora de
+//     qualquer pasta ISBUS), sem Mute (MUTESOLO 0 0 0 + MAINSEND 0 0),
+//     com <NOTES> (P_NOTES) e NAME compatíveis com qualquer versão do
+//     DOXA_Playlist_Sync.lua e doxa_reaper_remote.html.
+//   * Cada slide respeita o fim do bloco da música (limpa automaticamente na
+//     ponte de Pad e exibe "Próxima: ..." da música seguinte).
+//
+// Inclui também todas as melhorias anteriores (v7.0.3 – v7.0.5):
+// 1. Sincronização completa (Medleys + Pastas VS renomeadas + Catálogo + JSONs)
+// 2. Vínculo inteligente de Cifras, Tom e BPM para pastas "Música - Autor"
+// 3. Exportação de Letra .TXT (Holyrics + Roteiro c/ Regiões) via JSON
+// 4. Tracks Lyrics (<NOTES>) + Holyrics MIDI (C2/D2 + Tela Preta nas pontes)
+// 5. Corte separado Voz (estrita no Fim) vs. Instrumentos (0/1/2/4 tempos antes)
+// 6. Crossfade Harmônico de Pad (Tom A -> Tom B), Count-in na Ponte, Swell/Crash
+// 7. Resiliência a arquivos > 38 MB no Apps Script (não aborta o .RPP)
+// 8. Editor de Cifra por Regiões integrado no Construtor de VS & Mapa
 // ============================================================================
 
 (function () {
   "use strict";
 
-  const MEDLEY_PRO_PREFS_KEY = "doxa_medley_pro_opts_v703";
-  let medleyAutoDataCache = {}; // songKey/folderRef -> doxa_automacao.json completo
+  const MEDLEY_PRO_PREFS_KEY = "doxa_medley_pro_opts_v705";
+  let medleyAutoDataCache = {};
 
   const MEDLEY_RHYTHMIC_SLOTS = new Set([
     "METRONOME", "GUIA", "KICK", "SNARE", "TOMS", "HIHAT", "CYMBALS", "OTHER_KIT", "BASS"
   ]);
+  const MEDLEY_VOCAL_SLOTS = new Set(["VOCALS", "BGV"]);
+  const MEDLEY_TIMING_SLOTS = new Set(["METRONOME", "GUIA"]);
+
+  const CANONICAL_SECTION_OPTIONS = [
+    { cue: "INTRO", label: "INTRO" },
+    { cue: "VERSO_1", label: "VERSO 1" },
+    { cue: "VERSO_2", label: "VERSO 2" },
+    { cue: "VERSO_3", label: "VERSO 3" },
+    { cue: "VERSO", label: "VERSO" },
+    { cue: "PRE_REFRAO", label: "PRÉ-REFRÃO" },
+    { cue: "REFRAO", label: "REFRÃO" },
+    { cue: "REFRAO_FINAL", label: "REFRÃO FINAL" },
+    { cue: "PONTE", label: "PONTE" },
+    { cue: "INSTRUMENTAL", label: "INSTRUMENTAL" },
+    { cue: "SUBIR", label: "SUBIR" },
+    { cue: "DESCE", label: "DESCE" },
+    { cue: "FINAL", label: "FINAL" }
+  ];
 
   function getDefaultMedleyProOpts() {
     return {
@@ -34,14 +58,15 @@
       harmonicPadXfade: true,
       bridgeCountIn: true,
       cymbalSwell: true,
-      snapCutsToBeat: false
+      snapCutsToBeat: false,
+      instDropBeats: 2
     };
   }
 
   function loadMedleyProOpts() {
     const def = getDefaultMedleyProOpts();
     try {
-      const raw = localStorage.getItem(MEDLEY_PRO_PREFS_KEY);
+      const raw = localStorage.getItem(MEDLEY_PRO_PREFS_KEY) || localStorage.getItem("doxa_medley_pro_opts_v703");
       if (raw) return Object.assign(def, JSON.parse(raw));
     } catch (e) {}
     return def;
@@ -59,6 +84,7 @@
       const el = document.getElementById(id);
       return el ? !!el.checked : fallback;
     };
+    const dropEl = document.getElementById("medley-opt-inst-drop");
     const current = {
       includeLyrics: readChk("medley-opt-lyrics", saved.includeLyrics),
       includeMidi: readChk("medley-opt-midi", saved.includeMidi),
@@ -66,21 +92,192 @@
       harmonicPadXfade: readChk("medley-opt-pad-xfade", saved.harmonicPadXfade),
       bridgeCountIn: readChk("medley-opt-countin", saved.bridgeCountIn),
       cymbalSwell: readChk("medley-opt-cymbal", saved.cymbalSwell),
-      snapCutsToBeat: readChk("medley-opt-snap-beat", saved.snapCutsToBeat)
+      snapCutsToBeat: readChk("medley-opt-snap-beat", saved.snapCutsToBeat),
+      instDropBeats: dropEl ? (Number(dropEl.value) || 0) : (Number(saved.instDropBeats) || 0)
     };
     saveMedleyProOpts(current);
     return current;
   };
 
+  function buildDirectDriveDownloadUrl(audioRef) {
+    if (!audioRef) return "";
+    const s = String(audioRef).trim();
+    if (/^https?:\/\//i.test(s)) return s;
+    const m = s.match(/[-\w]{20,}/);
+    return m ? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(m[0])}` : "";
+  }
+
+  // ==========================================================================
+  // 0. MAPA DE SINÔNIMOS DE SEÇÕES (CIFRA <-> REGIÕES DO JSON)
+  // ==========================================================================
+  function canonicalizeSectionTag(rawTag) {
+    const s = String(rawTag || "")
+      .replace(/[\[\]:()]/g, " ")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!s) return "";
+
+    if (/^(intro|introducao|abertura)$/.test(s)) return "INTRO";
+    if (/^(primeira parte|1a? parte|parte 1|estrofe 1|verso 1|verse 1|v1)$/.test(s)) return "VERSO 1";
+    if (/^(segunda parte|2a? parte|parte 2|estrofe 2|verso 2|verse 2|v2)$/.test(s)) return "VERSO 2";
+    if (/^(terceira parte|3a? parte|parte 3|estrofe 3|verso 3|verse 3|v3)$/.test(s)) return "VERSO 3";
+    if (/^(quarta parte|4a? parte|parte 4|estrofe 4|verso 4|verse 4|v4)$/.test(s)) return "VERSO 4";
+    if (/^(verso|verse|estrofe)$/.test(s)) return "VERSO";
+    if (/^(pre refrao|pre coro|pre chorus|pre estribilho)$/.test(s)) return "PRÉ-REFRÃO";
+    if (/^(refrao final|coro final|chorus final)$/.test(s)) return "REFRÃO FINAL";
+    if (/^(refrao|estribilho|coro|chorus)(\s*\d+)?$/.test(s)) return "REFRÃO";
+    if (/^(ponte|bridge)(\s*\d+)?$/.test(s)) return "PONTE";
+    if (/^(instrumental|solo|interludio|interlude|turnaround)$/.test(s)) return "INSTRUMENTAL";
+    if (/^(subir|cresce|crescendo|climax)$/.test(s)) return "SUBIR";
+    if (/^(desce|suave|espontaneo|ministracao)$/.test(s)) return "DESCE";
+    if (/^(final|fim|outro|finalizacao|ending|encerramento)$/.test(s)) return "FINAL";
+    return String(rawTag || "").replace(/[\[\]:]/g, "").trim().toUpperCase();
+  }
+
+  function canonicalLabelToCueType(label) {
+    const c = canonicalizeSectionTag(label);
+    const map = {
+      "INTRO": "INTRO",
+      "VERSO 1": "VERSO_1",
+      "VERSO 2": "VERSO_2",
+      "VERSO 3": "VERSO_3",
+      "VERSO": "VERSO",
+      "PRÉ-REFRÃO": "PRE_REFRAO",
+      "REFRÃO": "REFRAO",
+      "REFRÃO FINAL": "REFRAO_FINAL",
+      "PONTE": "PONTE",
+      "INSTRUMENTAL": "INSTRUMENTAL",
+      "SUBIR": "SUBIR",
+      "DESCE": "DESCE",
+      "FINAL": "FINAL"
+    };
+    return map[c] || c.replace(/\s+/g, "_");
+  }
+
+  const SECTION_HEADER_LINE_RE = /^\s*\[?\s*(intro|introdu[cç][aã]o|abertura|primeira\s+parte|segunda\s+parte|terceira\s+parte|quarta\s+parte|[1-4][ªa]?\s*parte|parte\s*[1-4]|estrofe\s*\d*|verso\s*\d*|verse\s*\d*|pr[eé][\s-]*refr[aã]o|pr[eé][\s-]*coro|pre[\s-]*chorus|refr[aã]o(?:\s+final|\s*\d*)?|estribilho|coro(?:\s+final)?|chorus|ponte(?:\s*\d*|\s*\(.*?\))?|bridge|instrumental|solo|interl[uú]dio|subir|desce|final|fim|outro|finaliza[cç][aã]o|ending)\s*:?\s*\]?\s*$/i;
+
+  function standardizeChordTextTags(rawText) {
+    const lines = String(rawText || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").split("\n");
+    return lines.map(line => {
+      const m = line.match(SECTION_HEADER_LINE_RE);
+      if (m) {
+        const canon = canonicalizeSectionTag(m[1]);
+        return canon ? `[${canon}]` : line;
+      }
+      return line;
+    }).join("\n");
+  }
+
+  function parseChordTextIntoSections(rawText) {
+    const normalized = standardizeChordTextTags(rawText);
+    const lines = normalized.split("\n");
+    const blocks = [];
+    let curLabel = "INTRO";
+    let curLines = [];
+    let hasSeenHeader = false;
+
+    lines.forEach(line => {
+      const m = line.trim().match(/^\[([^\]]+)\]$/);
+      if (m && SECTION_HEADER_LINE_RE.test(m[1])) {
+        if (hasSeenHeader || curLines.some(l => l.trim())) {
+          blocks.push({
+            label: canonicalizeSectionTag(curLabel) || "VERSO 1",
+            cueType: canonicalLabelToCueType(curLabel),
+            timeSec: 0,
+            text: curLines.join("\n").replace(/^\n+|\n+$/g, "")
+          });
+        }
+        curLabel = canonicalizeSectionTag(m[1]) || m[1].trim().toUpperCase();
+        curLines = [];
+        hasSeenHeader = true;
+      } else {
+        curLines.push(line);
+      }
+    });
+
+    if (hasSeenHeader || curLines.some(l => l.trim())) {
+      blocks.push({
+        label: canonicalizeSectionTag(curLabel) || "VERSO 1",
+        cueType: canonicalLabelToCueType(curLabel),
+        timeSec: 0,
+        text: curLines.join("\n").replace(/^\n+|\n+$/g, "")
+      });
+    }
+    return blocks;
+  }
+
+  function sliceChordTextSmart(rawChord, startCue, endCue, autoData, startSec, endSec) {
+    const sSec = Math.max(0, Number(startSec) || 0);
+    const eSec = Number(endSec) || 0;
+
+    if (autoData && Array.isArray(autoData.chordSections) && autoData.chordSections.length > 0) {
+      const secs = autoData.chordSections;
+      let chosen = [];
+      const hasTimes = secs.some(cs => Number(cs.timeSec) > 0);
+      if (hasTimes && (sSec > 0 || eSec > sSec)) {
+        chosen = secs.filter(cs => {
+          const t = Number(cs.timeSec) || 0;
+          if (sSec > 0 && t < sSec - 1.5) return false;
+          if (eSec > sSec && t >= eSec - 0.5) return false;
+          return true;
+        });
+      }
+      if (!chosen.length && (startCue || endCue)) {
+        const canonStart = canonicalizeSectionTag(startCue);
+        const canonEnd = canonicalizeSectionTag(endCue);
+        let i0 = canonStart ? secs.findIndex(cs => canonicalizeSectionTag(cs.label || cs.cueType) === canonStart) : 0;
+        if (i0 < 0) i0 = 0;
+        let i1 = canonEnd ? secs.findIndex((cs, idx) => idx >= i0 && canonicalizeSectionTag(cs.label || cs.cueType) === canonEnd) : secs.length;
+        if (i1 < 0) i1 = secs.length;
+        chosen = secs.slice(i0, Math.max(i0 + 1, i1));
+      }
+      if (!chosen.length && sSec === 0 && eSec === 0) {
+        chosen = secs;
+      }
+      if (chosen.length > 0) {
+        return chosen.map(cs => `[${canonicalizeSectionTag(cs.label || cs.cueType)}]\n${String(cs.text || "").trim()}`).join("\n\n");
+      }
+    }
+
+    if (!rawChord || !String(rawChord).trim()) return "";
+    const stdText = standardizeChordTextTags(rawChord);
+    if (!startCue && !endCue) return stdText;
+
+    const blocks = parseChordTextIntoSections(stdText);
+    if (blocks.length === 0) return stdText;
+
+    const canonStart = canonicalizeSectionTag(startCue);
+    const canonEnd = canonicalizeSectionTag(endCue);
+
+    let startIdx = 0;
+    if (canonStart) {
+      const found = blocks.findIndex(bl => bl.label === canonStart || (canonStart.startsWith("VERSO") && bl.label === "VERSO"));
+      if (found >= 0) startIdx = found;
+    }
+
+    let endIdx = blocks.length;
+    if (canonEnd) {
+      const foundEnd = blocks.findIndex((bl, idx) => idx > startIdx && (bl.label === canonEnd || (canonEnd.startsWith("VERSO") && bl.label === "VERSO")));
+      if (foundEnd > startIdx) endIdx = foundEnd;
+    }
+
+    const sliced = blocks.slice(startIdx, endIdx);
+    if (sliced.length === 0) return stdText;
+    return sliced.map(bl => `[${bl.label}]\n${bl.text}`).join("\n\n");
+  }
+
   // ==========================================================================
   // 1. CORREÇÃO DO VÍNCULO DE CIFRAS, TOM E BPM ("Música - Autor")
   // ==========================================================================
-  const _origFindFullSongByNameV703 = window.findFullSongByName;
+  const _origFindFullSongByNameV706 = window.findFullSongByName;
   window.findFullSongByName = function (name, autorHint = "") {
     if (!name || !Array.isArray(songs) || songs.length === 0) return null;
 
-    // 1. Match original (exato e sem prefixo de hino)
-    const direct = _origFindFullSongByNameV703 ? _origFindFullSongByNameV703(name) : null;
+    const direct = _origFindFullSongByNameV706 ? _origFindFullSongByNameV706(name) : null;
     if (direct) return direct;
 
     const rawNoHymn = removeHymnPrefix(String(name));
@@ -90,7 +287,6 @@
       .filter(Boolean);
     const normAutorHint = normalizeSongKey(autorHint || "");
 
-    // 2. Match exato por segmento ("Bondade de Deus - Isaías Saad" -> "Bondade de Deus")
     for (let sIdx = 0; sIdx < segments.length; sIdx++) {
       const segNorm = normalizeSongKey(segments[sIdx]);
       if (!segNorm || segNorm.length < 3) continue;
@@ -115,13 +311,11 @@
       }
     }
 
-    // 3. Match limpo (removendo "(Ao Vivo)", "[Oficial]", etc.)
     const cleanPrimary = cleanTitleForMatch(segments[0] || rawNoHymn);
     if (cleanPrimary.length >= 4) {
       const cleanMatches = songs.filter(s => cleanTitleForMatch(removeHymnPrefix(s.musica || "")) === cleanPrimary);
       if (cleanMatches.length > 0) return cleanMatches[0];
 
-      // 4. Match por sobreposição de palavras-chave no título principal
       const targetWords = cleanPrimary.split(/\s+/).filter(w => w.length >= 3);
       if (targetWords.length > 0) {
         let bestSong = null;
@@ -164,7 +358,6 @@
 
     let autoData = null;
 
-    // 1. Se pasta local conectada, tenta ler doxa_automacao.json do disco
     if (fRef && String(fRef).startsWith("LOCAL::") && Array.isArray(localVsSubfolders)) {
       const lf = localVsSubfolders.find(f => f.folderRef === fRef);
       if (lf && lf.handle) {
@@ -176,7 +369,6 @@
       }
     }
 
-    // 2. Se online e forceRefresh (ou sem cache), busca direto do Drive via Apps Script
     const dbKey = fRef ? ("vsAuto_" + fRef) : ("vsAuto_song_" + songKey);
     if (!autoData && !forceRefresh) {
       autoData = await dbGet("catalog", dbKey);
@@ -196,7 +388,6 @@
       } catch (eNet) {}
     }
 
-    // 3. Fallback para memória local do Estúdio MIDI
     if (!autoData) {
       const savedMidis = (await dbGet("catalog", "midiAutomations")) || {};
       const cat = window.findFullSongByName(block.musica, block.autor || "");
@@ -211,7 +402,6 @@
       if (cues.length > 0) {
         medleySectionsCache[songKey] = cues;
       }
-      // Atualiza BPM real se o bloco estiver com o fallback 120 ou vazio
       const jsonBpm = Number(autoData.bpm);
       if (jsonBpm >= 40 && jsonBpm <= 240 && (!block.origBpm || Number(block.origBpm) === 120)) {
         block.origBpm = jsonBpm;
@@ -225,7 +415,6 @@
     if (!block) return;
     const folderList = getAvailableReaperFolderList();
 
-    // 1. Verifica se a pasta VS vinculada ainda existe (ou foi renomeada/removida)
     if (folderList.length > 0) {
       const currentMatch = folderList.find(f => (f.folderRef || f.nome) === block.folderRef);
       if (!currentMatch) {
@@ -234,7 +423,6 @@
       }
     }
 
-    // 2. Vincula com o Banco de Músicas para recuperar Tom, Autor e BPM corretos
     const cat = window.findFullSongByName(block.musica, block.autor || "");
     if (cat) {
       if (!block.autor || block.autor === "Pasta VS") block.autor = cat.autor || "";
@@ -265,7 +453,7 @@
   }
 
   // ==========================================================================
-  // 3. SINCRONIZAÇÃO COMPLETA NO CONSTRUTOR DE MEDLEY
+  // 3. SINCRONIZAÇÃO COMPLETA E PAINEL DO CONSTRUTOR DE MEDLEY
   // ==========================================================================
   window.syncAllMedleySources = async function (forceRefresh = true) {
     ensureMedleysDomAndNav();
@@ -299,12 +487,10 @@
     }
   };
 
-  // Re-wire o botão "Sincronizar" e adiciona o painel de opções naturais + botão de Letra c/ Regiões
   function injectMedleyProOptionsPanel() {
     const view = document.getElementById("view-medleys");
     if (!view) return;
 
-    // 1. Conecta o botão "Sincronizar" ao syncAllMedleySources(true)
     const syncBtn = view.querySelector("button[onclick*='loadMedleysFromDrive']");
     if (syncBtn && !syncBtn.dataset.proSyncWired) {
       syncBtn.setAttribute("onclick", "syncAllMedleySources(true)");
@@ -312,7 +498,6 @@
       syncBtn.dataset.proSyncWired = "1";
     }
 
-    // 2. Injeta painel de checkboxes de Exportação & Transições Naturais
     const statusEl = document.getElementById("medley-export-status");
     if (statusEl && !document.getElementById("medley-pro-options-panel")) {
       const opts = loadMedleyProOpts();
@@ -325,12 +510,12 @@
             <i class="fa-solid fa-wand-magic-sparkles"></i>
             <span>Opções do Projeto REAPER (.RPP) &amp; Transições Naturais</span>
           </span>
-          <span class="text-[10px] text-slate-400">Salvo automaticamente</span>
+          <span class="text-[10px] text-slate-400">v7.0.7 • Lyrics Remote Fix + Voz estrita</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-200">
           <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
             <input type="checkbox" id="medley-opt-lyrics" ${opts.includeLyrics ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
-            <span><strong class="text-white">Track Lyrics</strong> (Teleprompter / DOXA Remote)</span>
+            <span><strong class="text-white">Track Lyrics</strong> (Track 1 • DOXA Remote / Telão)</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
             <input type="checkbox" id="medley-opt-midi" ${opts.includeMidi ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
@@ -338,7 +523,16 @@
           </label>
           <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
             <input type="checkbox" id="medley-opt-stem-fades" ${opts.stemAwareFades ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
-            <span><strong class="text-white">Fades por Instrumento</strong> (Bateria/Click secos, Voz/Keys suaves)</span>
+            <span><strong class="text-white">Corte Voz vs. Banda</strong> (Voz para exata no Fim; Banda limpa antes)</span>
+          </label>
+          <label class="flex items-center justify-between gap-2 bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-amber-500/30">
+            <span class="text-amber-200 font-bold">Parar Instrumentos antes da Voz:</span>
+            <select id="medley-opt-inst-drop" onchange="getMedleyProExportOptions()" class="px-2 py-0.5 rounded bg-black border border-slate-700 text-amber-300 font-bold text-[11px]">
+              <option value="0" ${Number(opts.instDropBeats) === 0 ? "selected" : ""}>0 tempos (junto)</option>
+              <option value="1" ${Number(opts.instDropBeats) === 1 ? "selected" : ""}>1 tempo antes</option>
+              <option value="2" ${Number(opts.instDropBeats) === 2 ? "selected" : ""}>2 tempos antes</option>
+              <option value="4" ${Number(opts.instDropBeats) === 4 ? "selected" : ""}>1 compasso antes</option>
+            </select>
           </label>
           <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
             <input type="checkbox" id="medley-opt-pad-xfade" ${opts.harmonicPadXfade ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
@@ -352,16 +546,15 @@
             <input type="checkbox" id="medley-opt-cymbal" ${opts.cymbalSwell ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
             <span><strong class="text-white">Swell de Prato + Crash</strong> (Mascara emenda no Tempo 1)</span>
           </label>
-          <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40 sm:col-span-2">
+          <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
             <input type="checkbox" id="medley-opt-snap-beat" ${opts.snapCutsToBeat ? "checked" : ""} onchange="getMedleyProExportOptions()" class="w-4 h-4 rounded accent-amber-500" />
-            <span><strong class="text-white">Alinhar Cortes ao BPM</strong> (Arredonda Início/Fim para a cabeça do tempo no REAPER)</span>
+            <span><strong class="text-white">Alinhar Cortes ao BPM</strong> (Cabeça do tempo no REAPER)</span>
           </label>
         </div>
       `;
       statusEl.insertAdjacentElement("beforebegin", panel);
     }
 
-    // 3. Adiciona botão "Letra c/ Regiões .TXT" ao lado de "Letra .TXT (Holyrics)"
     const btnHolyrics = view.querySelector("button[onclick*='exportActiveMedleyHolyricsTxt']");
     if (btnHolyrics && !document.getElementById("btn-medley-lyrics-regions-txt")) {
       const btnReg = document.createElement("button");
@@ -375,15 +568,13 @@
     }
   }
 
-  // Sobrescreve openSavedMedleyInEditor para recarregar JSONs e reconciliar pastas/cifras
-  const _origOpenSavedMedleyV703 = window.openSavedMedleyInEditor;
+  const _origOpenSavedMedleyV706 = window.openSavedMedleyInEditor;
   window.openSavedMedleyInEditor = function (medleyId) {
-    if (_origOpenSavedMedleyV703) _origOpenSavedMedleyV703(medleyId);
+    if (_origOpenSavedMedleyV706) _origOpenSavedMedleyV706(medleyId);
     injectMedleyProOptionsPanel();
     preloadActiveMedleyAutomations(false);
   };
 
-  // Melhora filterMedleySongPicker para casar pastas "Música - Autor" com o catálogo
   window.filterMedleySongPicker = function () {
     const q = (document.getElementById("medley-add-song-search")?.value || "").toLowerCase().trim();
     const drop = document.getElementById("medley-song-picker-drop");
@@ -437,7 +628,6 @@
     drop.classList.remove("hidden");
   };
 
-  // Melhora addSongBlockToMedley para puxar BPM e seções do doxa_automacao.json
   window.addSongBlockToMedley = async function (encodedPayload) {
     document.getElementById("medley-song-picker-drop")?.classList.add("hidden");
     const inp = document.getElementById("medley-add-song-search");
@@ -470,7 +660,6 @@
     renderMedleyBlocksList();
   };
 
-  // Botões de ajuste fino ±0.5s nos cortes Início/Fim de cada bloco
   window.nudgeMedleyBlockSec = function (idx, field, deltaSec) {
     if (!activeMedley || !activeMedley.blocks[idx]) return;
     const cur = Number(activeMedley.blocks[idx][field]) || 0;
@@ -478,7 +667,6 @@
     renderMedleyBlocksList();
   };
 
-  // Formata mm:ss.d quando há décimos (ex: 01:12.5)
   function formatMedleyCutTime(sec) {
     if (!sec || sec <= 0 || isNaN(sec)) return "";
     const m = Math.floor(sec / 60);
@@ -488,16 +676,14 @@
     return `${String(m).padStart(2, "0")}:${sStr}`;
   }
 
-  // Sobrescreve renderMedleyBlocksList para adicionar ajuste fino ±0.5s e indicador de JSON/Cifra
-  const _origRenderMedleyBlocksV703 = window.renderMedleyBlocksList;
+  const _origRenderMedleyBlocksV706 = window.renderMedleyBlocksList;
   window.renderMedleyBlocksList = function () {
     injectMedleyProOptionsPanel();
-    if (_origRenderMedleyBlocksV703) _origRenderMedleyBlocksV703();
+    if (_origRenderMedleyBlocksV706) _origRenderMedleyBlocksV706();
 
     const container = document.getElementById("medley-blocks-container");
     if (!container || !activeMedley || !Array.isArray(activeMedley.blocks) || activeMedley.blocks.length === 0) return;
 
-    // Adiciona botões ±0.5s e status de JSON/Cifra em cada card
     const cards = Array.from(container.children).filter(el => el.classList.contains("bg-slate-950"));
     cards.forEach((card, idx) => {
       const b = activeMedley.blocks[idx];
@@ -510,12 +696,15 @@
         if (!card.querySelector(".medley-nudge-bar")) {
           const nudge = document.createElement("div");
           nudge.className = "medley-nudge-bar flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-800/80 text-[10px]";
-          const hasJson = !!((medleySectionsCache[normalizeSongKey(b.musica)] || []).length || medleyAutoDataCache["ref::" + b.folderRef]);
+          const autoCached = medleyAutoDataCache["ref::" + b.folderRef] || medleyAutoDataCache["song::" + normalizeSongKey(b.musica)];
+          const hasJson = !!((medleySectionsCache[normalizeSongKey(b.musica)] || []).length || autoCached);
+          const hasChordSecs = !!(autoCached && Array.isArray(autoCached.chordSections) && autoCached.chordSections.length);
           const hasCat = !!window.findFullSongByName(b.musica, b.autor || "");
           nudge.innerHTML = `
-            <div class="flex items-center gap-1.5">
+            <div class="flex flex-wrap items-center gap-1.5">
               <span class="px-1.5 py-0.5 rounded ${hasCat ? "bg-emerald-500/20 text-emerald-300" : "bg-amber-500/15 text-amber-300"} font-bold">${hasCat ? "✓ Cifra/Catálogo" : "⚠ Sem vínculo Catálogo"}</span>
               <span class="px-1.5 py-0.5 rounded ${hasJson ? "bg-cyan-500/20 text-cyan-300" : "bg-slate-800 text-slate-400"} font-bold">${hasJson ? "✓ JSON Regiões/Letra" : "Sem JSON"}</span>
+              ${hasChordSecs ? `<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">✓ Cifra por Regiões</span>` : ""}
             </div>
             <div class="flex items-center gap-1">
               <span class="text-slate-400">Início:</span>
@@ -533,7 +722,7 @@
   };
 
   // ==========================================================================
-  // 4. EXPORTAÇÃO DE LETRA COM BASE NAS REGIÕES + doxa_automacao.json
+  // 4. EXPORTAÇÃO DE LETRA & CIFRA COM BASE NAS REGIÕES + doxa_automacao.json
   // ==========================================================================
   function filterSlidesForMedleyBlock(autoData, startSec, endSec) {
     if (!autoData || !Array.isArray(autoData.slides) || autoData.slides.length === 0) return [];
@@ -590,12 +779,11 @@
         transicao: isLast ? "Final do Medley" : getMedleyTransitionLabel(b.transitionType || "PAD_4")
       });
 
-      // 1. Cifra recortada e transposta
       let rawChord = "";
       if (typeof extractAndCacheSongChordText === "function") {
         try { rawChord = await extractAndCacheSongChordText(info); } catch (e) {}
       }
-      const slicedChord = sliceChordTextByCueLabels(rawChord, startCue, endCue);
+      const slicedChord = sliceChordTextSmart(rawChord, startCue, endCue, autoData, startSec, endSec);
       const transposedChord = slicedChord
         ? transposeRawChordTextLines(slicedChord, b.semitones || 0)
         : "(Cifra .TXT não encontrada no banco para esta música)";
@@ -607,7 +795,6 @@
       const chordFooter = !isLast ? `\n\n>>> [${getMedleyTransitionLabel(b.transitionType || "PAD_4")}] <<<\n` : "";
       chordSections.push(chordHeader + transposedChord + chordFooter);
 
-      // 2. Slides da Letra (estritamente das regiões via doxa_automacao.json)
       const filteredSlides = filterSlidesForMedleyBlock(autoData, startSec, endSec);
       let cleanHolyricsBlocks = [];
       let regionAnnotatedBlocks = [];
@@ -622,7 +809,7 @@
           if (!isInstr) {
             cleanHolyricsBlocks.push(txt);
           }
-          const cuePrefix = sl.cueType ? `[${sl.cueType}] (${formatMedleyCutTime(sl.timeSec) || "00:00"})\n` : "";
+          const cuePrefix = sl.cueType ? `[${canonicalizeSectionTag(sl.cueType)}] (${formatMedleyCutTime(sl.timeSec) || "00:00"})\n` : "";
           regionAnnotatedBlocks.push(cuePrefix + txt);
         });
       } else if (slicedChord) {
@@ -664,8 +851,88 @@
   };
 
   // ==========================================================================
-  // 5. SINTETIZADORES DE TRANSIÇÃO NATURAL (.WAV): COUNT-IN & CYMBAL SWELL
+  // 5. GERADOR DE TRACK LYRICS COMPATÍVEL 100% COM DOXA REMOTE + SINTETIZADORES
   // ==========================================================================
+  // Gera a track "Lyrics" como Track 1 (fora de pastas, antes de "Holyrics MIDI",
+  // sem Mute e com MAINSEND 0 0) usando <NOTES> (P_NOTES) + NAME + corte exato no fim
+  // de cada música para não ficar preso durante a ponte de Pad.
+  function buildMedleyLyricsTrackXmlPro(slidesArr, totalLenSec) {
+    const valid = (slidesArr || [])
+      .filter(s => s && String(s.text || "").trim())
+      .sort((a, b) => (Number(a.timeSec) || 0) - (Number(b.timeSec) || 0));
+    if (!valid.length) return "";
+
+    const col = typeof rgbToReaperNative === "function" ? rgbToReaperNative(232, 200, 114) : 16576;
+    let itemsXml = "";
+
+    for (let i = 0; i < valid.length; i++) {
+      const cur = valid[i];
+      const next = valid[i + 1];
+      const pos = Math.max(0, Number(cur.timeSec) || 0);
+      const nextPos = next ? Math.max(pos + 0.5, Number(next.timeSec) || (pos + 4)) : Math.max(pos + 4, Number(totalLenSec) || (pos + 6));
+      const blockCap = (cur.maxEndSec && Number(cur.maxEndSec) > pos + 0.3) ? Number(cur.maxEndSec) : nextPos;
+      const endPos = Math.min(nextPos, blockCap);
+      const len = Math.max(0.5, endPos - pos);
+
+      const cleanLines = String(cur.text || "")
+        .replace(/\r\n/g, "\n")
+        .replace(/\r/g, "\n")
+        .split("\n")
+        .map(l => l.replace(/\t/g, " ").trim())
+        .filter(Boolean);
+      if (!cleanLines.length) continue;
+
+      const itemName = cleanLines[0].replace(/"/g, "'").slice(0, 80);
+      const notesLines = cleanLines.map(l => `        |${l}`).join("\n");
+      const iid = i + 1;
+      const hexIdx = String(iid).padStart(4, "0");
+
+      itemsXml +=
+        `    <ITEM\n` +
+        `      POSITION ${pos.toFixed(6)}\n` +
+        `      LENGTH ${len.toFixed(6)}\n` +
+        `      LOOP 0\n` +
+        `      ALLTAKES 0\n` +
+        `      FADEIN 1 0 0 1 0 0 0\n` +
+        `      FADEOUT 1 0 0 1 0 0 0\n` +
+        `      MUTE 0 0\n` +
+        `      SEL 0\n` +
+        `      IGUID {D0CA1100-0000-4000-8000-00000000${hexIdx}}\n` +
+        `      IID ${iid}\n` +
+        `      NAME "${itemName}"\n` +
+        `      <NOTES\n${notesLines}\n      >\n` +
+        `      IMGRESOURCEFLAGS 0\n` +
+        `    >\n`;
+    }
+
+    if (!itemsXml) return "";
+    return (
+      `  <TRACK {D0CA1100-1111-4000-8000-000000000001}\n` +
+      `    NAME "Lyrics"\n` +
+      `    PEAKCOL ${col}\n` +
+      `    BEAT -1\n` +
+      `    AUTOMODE 0\n` +
+      `    VOLPAN 1 0 -1 -1 1\n` +
+      `    MUTESOLO 0 0 0\n` +
+      `    IPHASE 0\n` +
+      `    ISBUS 0 0\n` +
+      `    SHOWINMIX 1 0.6667 0.5 1 0.5 0 0 0\n` +
+      `    FREEMODE 0\n` +
+      `    REC 0 0 1 0 0 0 0\n` +
+      `    VU 2\n` +
+      `    TRACKHEIGHT 48 0 0 0 0 0\n` +
+      `    INQ 0 0 0 0.5 100 0 0 100\n` +
+      `    NCHAN 2\n` +
+      `    FX 0\n` +
+      `    TRACKID {D0CA1100-1111-4000-8000-000000000001}\n` +
+      `    PERF 0\n` +
+      `    MIDIOUT -1\n` +
+      `    MAINSEND 0 0\n` +
+      itemsXml +
+      `  >\n`
+    );
+  }
+
   function encodeMonoWav16(pcmFloat, sampleRate) {
     let peak = 0;
     for (let i = 0; i < pcmFloat.length; i++) {
@@ -732,7 +999,6 @@
     return { blob: encodeMonoWav16(pcm, sr), durSec };
   }
 
-  // Sintetiza um Prato Reverso (Swell de 1 compasso) + Crash suave no Tempo 1
   function buildCymbalSwellCrashWav(bpm) {
     const sr = 22050;
     const beatSec = 60 / Math.max(40, Math.min(240, Number(bpm) || 120));
@@ -743,7 +1009,6 @@
     const pcmL = new Float32Array(total);
     const pcmR = new Float32Array(total);
 
-    // Estado de filtro passa-alta simples (1º ordem) para deixar o prato brilhante e sem grave sujo
     let prevL = 0, hpL = 0, prevR = 0, hpR = 0;
     const alpha = 0.72;
 
@@ -754,7 +1019,6 @@
       hpL = alpha * (hpL + nL - prevL); prevL = nL;
       hpR = alpha * (hpR + nR - prevR); prevR = nR;
 
-      // Harmônicos metálicos sutis de prato
       const metal = 0.12 * Math.sin(2 * Math.PI * 3140 * t)
         + 0.09 * Math.sin(2 * Math.PI * 4680 * t)
         + 0.07 * Math.sin(2 * Math.PI * 6310 * t);
@@ -780,7 +1044,6 @@
     };
   }
 
-  // Constrói bloco <SOURCE MIDI nativo do REAPER diretamente a partir de eventos em segundos locais
   function buildReaperInlineMidiBlockFromEvents(eventsSecList, itemLenSec, bpm) {
     const division = 480;
     const safeBpm = Math.max(40, Math.min(240, Number(bpm) || 120));
@@ -874,7 +1137,7 @@
   }
 
   // ==========================================================================
-  // 6. NOVO EXPORTADOR .RPP DE MEDLEY PRO (LYRICS + MIDI + TRANSIÇÕES NATURAIS)
+  // 6. EXPORTADOR .RPP DE MEDLEY PRO (v7.0.7 — LYRICS TRACK 1 + VOZ ESTRITA)
   // ==========================================================================
   window.exportActiveMedleyToReaper = async function (downloadOffline = false) {
     if (!activeMedley || !activeMedley.blocks || activeMedley.blocks.length === 0) {
@@ -939,7 +1202,6 @@
         await Promise.all(workers);
       };
 
-      // Pasta auxiliar para arquivos de transição (Count-in, Swell, Pads)
       let fxDirHandle = null;
       const fxFolderName = "_Medley_Transicoes";
       if (localVsRootHandle) {
@@ -953,10 +1215,10 @@
       let tempoPoints = "";
       let firstBpm = 120;
       let logHtml = "";
+      const skippedLargeFiles = [];
       const medleyLyricsSlides = [];
       const blocks = activeMedley.blocks;
 
-      // Pré-carrega automações e reconcilia metadados de todos os blocos
       const blockAutos = [];
       for (let i = 0; i < blocks.length; i++) {
         reconcileMedleyBlockWithCatalogAndFolders(blocks[i]);
@@ -993,7 +1255,6 @@
         let folderTitle = sanitizeFileSystemName(b.musica, `Medley_${i + 1}`, "");
         let songDirHandle = null;
 
-        // 1. Carrega/baixa stems de áudio da pasta Local ou Drive
         if (b.folderRef && String(b.folderRef).startsWith("LOCAL::")) {
           const lf = localVsSubfolders.find(f => f.folderRef === b.folderRef);
           if (lf) {
@@ -1035,7 +1296,7 @@
               try { songDirHandle = await localVsRootHandle.getDirectoryHandle(safeFolder, { create: true }); } catch (eD) {}
               let measured = 0;
               const arr = new Array(faixas.length);
-              await runWithPool(faixas, 5, async (fx, fIdx) => {
+              await runWithPool(faixas, 4, async (fx, fIdx) => {
                 const realName = sanitizeFileSystemName(fx.nomeArquivo || fx.nomeFaixa, `Faixa_${fIdx + 1}`, fx.extensao || "m4a");
                 let wrote = false, blob = null;
                 if (songDirHandle) {
@@ -1045,16 +1306,26 @@
                   } catch (eN) {}
                 }
                 if (!wrote) {
-                  const raw = await fetchTrackCachedOrNetwork(fx.audioRef, false);
-                  blob = new Blob([base64ToUint8Array(raw.base64)], { type: raw.mimeType || "audio/mp4" });
-                  if (songDirHandle) {
-                    try {
-                      const fh = await songDirHandle.getFileHandle(realName, { create: true });
-                      const w = await fh.createWritable();
-                      await w.write(blob);
-                      await w.close();
-                      wrote = true;
-                    } catch (eW) {}
+                  try {
+                    const raw = await fetchTrackCachedOrNetwork(fx.audioRef, false);
+                    blob = new Blob([base64ToUint8Array(raw.base64)], { type: raw.mimeType || "audio/mp4" });
+                    if (songDirHandle) {
+                      try {
+                        const fh = await songDirHandle.getFileHandle(realName, { create: true });
+                        const w = await fh.createWritable();
+                        await w.write(blob);
+                        await w.close();
+                        wrote = true;
+                      } catch (eW) {}
+                    }
+                  } catch (eFile) {
+                    skippedLargeFiles.push({
+                      musica: b.musica,
+                      pasta: safeFolder,
+                      arquivo: realName,
+                      motivo: eFile && eFile.message ? eFile.message : String(eFile),
+                      directUrl: buildDirectDriveDownloadUrl(fx.audioRef)
+                    });
                   }
                 }
                 if (blob) {
@@ -1063,7 +1334,7 @@
                 }
                 arr[fIdx] = {
                   displayName: realName,
-                  filePath: wrote ? `${safeFolder}\\${realName}` : (basePath ? `${basePath}${sep}${df.nome}${sep}${realName}` : `${df.nome}${sep}${realName}`),
+                  filePath: `${safeFolder}\\${realName}`,
                   srcTag: getReaperSourceTagByFilename(realName),
                   slotId: classifyTrackSlotForReaper(realName, df.nome)
                 };
@@ -1084,7 +1355,6 @@
           }
         }
 
-        // 2. Cortes (com opção de Snap no tempo do BPM)
         let startSoffs = Math.max(0, Number(b.startSec) || 0);
         let rawEndSec = (Number(b.endSec) && Number(b.endSec) > startSoffs) ? Number(b.endSec) : fullDurSec;
         if (opts.snapCutsToBeat) {
@@ -1093,6 +1363,7 @@
         }
         const clipOrigLen = Math.max(4, rawEndSec - startSoffs);
         const clipTimelineLen = clipOrigLen / playRate;
+        const blockEndTimelineSec = cursorSec + clipTimelineLen;
 
         const transType = b.transitionType || "PAD_4";
         const prevTrans = i > 0 ? (blocks[i - 1].transitionType || "PAD_4") : "DRY_CUT";
@@ -1100,19 +1371,17 @@
         const bridgeBpmForCalc = (opts.bridgeCountIn && bridgeBars > 0) ? nextTargetBpm : targetBpm;
         const bridgeSec = bridgeBars > 0 ? (bridgeBars * 4 * (60 / bridgeBpmForCalc)) : 0;
 
-        // 3. Região colorida da música + Região da Ponte (se houver)
         const rgnCol = rgbToReaperNative(201, 164, 73);
         const rgnId = i * 2 + 1;
         markersRpp += `  MARKER ${rgnId} ${cursorSec.toFixed(6)} "${i + 1}. ${b.musica.replace(/"/g, "'")} (${effectiveTom})" 1 ${rgnCol} 1 R\n`;
-        markersRpp += `  MARKER ${rgnId} ${(cursorSec + clipTimelineLen).toFixed(6)} "" 1\n`;
+        markersRpp += `  MARKER ${rgnId} ${blockEndTimelineSec.toFixed(6)} "" 1\n`;
 
         if (!isLast && bridgeSec > 0) {
           const bridgeCol = rgbToReaperNative(16, 185, 129);
-          markersRpp += `  MARKER ${rgnId + 1} ${(cursorSec + clipTimelineLen).toFixed(6)} "Ponte Pad (${resolvePadRootKeyFromSongTom(effectiveTom)} -> ${resolvePadRootKeyFromSongTom(nextEffectiveTom)})" 1 ${bridgeCol} 1 R\n`;
-          markersRpp += `  MARKER ${rgnId + 1} ${(cursorSec + clipTimelineLen + bridgeSec).toFixed(6)} "" 1\n`;
+          markersRpp += `  MARKER ${rgnId + 1} ${blockEndTimelineSec.toFixed(6)} "Ponte Pad (${resolvePadRootKeyFromSongTom(effectiveTom)} -> ${resolvePadRootKeyFromSongTom(nextEffectiveTom)})" 1 ${bridgeCol} 1 R\n`;
+          markersRpp += `  MARKER ${rgnId + 1} ${(blockEndTimelineSec + bridgeSec).toFixed(6)} "" 1\n`;
         }
 
-        // 4. Slides filtrados -> Track Lyrics + Track Holyrics MIDI (alinhados no milissegundo!)
         const autoData = blockAutos[i];
         const filteredSlides = filterSlidesForMedleyBlock(autoData, startSoffs, rawEndSec);
         const blockMidiEvents = [];
@@ -1126,7 +1395,11 @@
             : /^\[\s*(instrumental|solo|interl[uú]dio|tela\s*preta|blackout)\s*\]$/i.test(String(sl.text || "").trim());
 
           if (opts.includeLyrics && !isInstr) {
-            medleyLyricsSlides.push({ text: String(sl.text || "").trim(), timeSec: absMedleySec });
+            medleyLyricsSlides.push({
+              text: String(sl.text || "").trim(),
+              timeSec: absMedleySec,
+              maxEndSec: blockEndTimelineSec
+            });
           }
           if (opts.includeMidi) {
             blockMidiEvents.push({ relSec: relTimelineSec, note: isInstr ? 38 : 36 });
@@ -1149,14 +1422,13 @@
           }
         }
 
-        // Nota D2 (38 = Tela Preta) automática no início da ponte de transição
         if (opts.includeMidi && !isLast && bridgeSec > 0) {
           const midiLane = slotsList.find(s => s.id === "HOLYRICS_MIDI");
           if (midiLane) {
             const d2Src = buildReaperInlineMidiBlockFromEvents([{ relSec: 0, note: 38 }], Math.min(2.0, bridgeSec), bridgeBpmForCalc);
             midiLane.itemsRpp.push(
               `    <ITEM\n` +
-              `      POSITION ${(cursorSec + clipTimelineLen).toFixed(6)}\n` +
+              `      POSITION ${blockEndTimelineSec.toFixed(6)}\n` +
               `      LENGTH ${Math.min(2.0, bridgeSec).toFixed(6)}\n` +
               `      LOOP 0\n` +
               `      NAME "Tela Preta (D2 - Ponte)"\n` +
@@ -1166,7 +1438,6 @@
           }
         }
 
-        // 5. Continuous Pad (com Crossfade Harmônico Tom A -> Tom B na ponte)
         const padNoteA = resolvePadRootKeyFromSongTom(effectiveTom);
         const padNoteB = resolvePadRootKeyFromSongTom(nextEffectiveTom);
         let targetPadDir = songDirHandle || fxDirHandle || localVsRootHandle;
@@ -1197,10 +1468,9 @@
             `    >\n`
           );
 
-          // Crossfade Harmônico: Pad no Tom B já entra na metade da ponte preparando o ouvido!
           if (xfadeHalf > 0 && nextB) {
             const padInfoB = await resolvePadFileForMedleyNote(padNoteB, padPack, fxDirHandle || targetPadDir, fxFolderName, basePath, sep);
-            const padBStart = cursorSec + clipTimelineLen + (bridgeSec * 0.25);
+            const padBStart = blockEndTimelineSec + (bridgeSec * 0.25);
             const padBLen = bridgeSec * 0.75 + 2.0;
             padLane.itemsRpp.push(
               `    <ITEM\n` +
@@ -1218,41 +1488,58 @@
           }
         }
 
-        // 6. Stems da música com Stem-Aware Fades (Bateria/Click secos, Melódicos suaves)
+        // CORTE SEPARADO VOZ vs. INSTRUMENTOS
+        const instDropBeats = Math.max(0, Number(opts.instDropBeats) || 0);
+        const instDropSec = (!isLast && opts.stemAwareFades && instDropBeats > 0)
+          ? Math.min(clipTimelineLen * 0.35, instDropBeats * (60 / targetBpm))
+          : 0;
+
         const usedMap = {};
         songFiles.forEach(sf => {
           const lane = makeLane(sf.slotId, usedMap);
           const isMelodic = MEDLEY_MELODIC_SLOTS.has(sf.slotId) && !sf.isContinuousPadLoop;
           const isRhythmic = MEDLEY_RHYTHMIC_SLOTS.has(sf.slotId);
+          const isVocal = MEDLEY_VOCAL_SLOTS.has(sf.slotId);
+          const isTiming = MEDLEY_TIMING_SLOTS.has(sf.slotId);
           const pitchSt = isMelodic ? semitones : 0;
 
           let fIn = "0.02";
-          let fOut = "0.05";
-          let extraTailSec = 0;
+          let fOut = "0.08";
+          let itemLen = clipTimelineLen;
 
           if (opts.stemAwareFades) {
-            if (isRhythmic) {
+            if (isVocal) {
+              fIn = "0.02";
+              fOut = "0.18";
+              itemLen = clipTimelineLen;
+            } else if (isTiming) {
+              fIn = "0.01";
+              fOut = "0.05";
+              itemLen = clipTimelineLen;
+            } else if (isRhythmic) {
               fIn = (prevTrans === "CROSSFADE_4" && sf.slotId === "BASS") ? "0.40" : "0.01";
               fOut = (!isLast && transType === "CROSSFADE_4" && sf.slotId === "BASS") ? "0.60" : "0.08";
+              itemLen = Math.max(2.0, clipTimelineLen - instDropSec);
             } else {
-              fIn = prevTrans === "CROSSFADE_4" ? "3.50" : (prevTrans.startsWith("PAD_") ? "0.35" : "0.02");
+              fIn = prevTrans === "CROSSFADE_4" ? "3.00" : (prevTrans.startsWith("PAD_") ? "0.35" : "0.02");
               if (!isLast && transType === "CROSSFADE_4") {
-                fOut = "3.50";
+                fOut = "3.00";
+                itemLen = Math.max(2.0, clipTimelineLen - (instDropSec * 0.5));
               } else if (!isLast && transType.startsWith("PAD_")) {
-                fOut = "2.80";
-                // Permite que a cauda de piano/vozes/guitarras decaia suavemente sobre o Pad
-                const availableAfterCut = Math.max(0, fullDurSec - rawEndSec);
-                extraTailSec = Math.min(2.0, availableAfterCut / playRate, bridgeSec * 0.45);
+                const maxHarmLen = Math.max(2.0, clipTimelineLen - (instDropSec * 0.4));
+                fOut = Math.min(1.80, Math.max(0.60, instDropSec + 0.5)).toFixed(2);
+                itemLen = maxHarmLen;
               } else {
-                fOut = "0.12";
+                fOut = "0.20";
+                itemLen = Math.max(2.0, clipTimelineLen - instDropSec);
               }
             }
           } else {
-            fIn = prevTrans === "CROSSFADE_4" ? "4.00" : (prevTrans.startsWith("PAD_") ? "1.50" : "0.02");
-            fOut = (!isLast && transType === "CROSSFADE_4") ? "4.00" : ((!isLast && transType.startsWith("PAD_")) ? "2.50" : "0.05");
+            fIn = prevTrans === "CROSSFADE_4" ? "3.50" : (prevTrans.startsWith("PAD_") ? "1.00" : "0.02");
+            fOut = isVocal ? "0.18" : ((!isLast && transType === "CROSSFADE_4") ? "3.50" : ((!isLast && transType.startsWith("PAD_")) ? "1.80" : "0.08"));
+            itemLen = clipTimelineLen;
           }
 
-          const itemLen = clipTimelineLen + extraTailSec;
           const playRateLine = (Math.abs(playRate - 1) > 0.001 || pitchSt !== 0)
             ? `      PLAYRATE ${playRate.toFixed(6)} 1 ${pitchSt.toFixed(6)} 589824 0 0.0025\n`
             : "";
@@ -1274,20 +1561,17 @@
           );
         });
 
-        // 7. Count-in (1 compasso antes da próxima música) + Swell de Prato + Rampa de BPM
         if (!isLast) {
           const nextEntrySec = transType === "CROSSFADE_4"
             ? (cursorSec + Math.max(2, clipTimelineLen - 4.0))
-            : (transType.startsWith("PAD_") ? (cursorSec + clipTimelineLen + bridgeSec) : (cursorSec + clipTimelineLen));
+            : (transType.startsWith("PAD_") ? (blockEndTimelineSec + bridgeSec) : blockEndTimelineSec);
 
           const oneBarNextSec = 4 * (60 / nextTargetBpm);
-          const countInStartSec = Math.max(cursorSec + clipTimelineLen, nextEntrySec - oneBarNextSec);
+          const countInStartSec = Math.max(blockEndTimelineSec, nextEntrySec - oneBarNextSec);
 
-          // Rampa suave de BPM na ponte se os BPMs forem diferentes
           if (bridgeSec > 0 && Math.abs(nextTargetBpm - targetBpm) >= 1) {
-            const bridgeStartSec = cursorSec + clipTimelineLen;
+            const bridgeStartSec = blockEndTimelineSec;
             if (Math.abs(nextTargetBpm - targetBpm) <= 15 && countInStartSec > bridgeStartSec + 0.5) {
-              // Rampa linear (shape 0) durante o início da ponte até o compasso de Count-in
               tempoPoints += `    PT ${bridgeStartSec.toFixed(6)} ${targetBpm} 0\n`;
               tempoPoints += `    PT ${countInStartSec.toFixed(6)} ${nextTargetBpm} 1\n`;
             } else {
@@ -1295,7 +1579,6 @@
             }
           }
 
-          // Count-in na ponte (Click + Voz "1, 2, 3, 4")
           if (opts.bridgeCountIn && bridgeSec >= oneBarNextSec * 0.9) {
             const clickWav = buildBridgeClickCountInWav(nextTargetBpm);
             const clickFile = `CountIn_Click_${Math.round(nextTargetBpm)}bpm.wav`;
@@ -1340,7 +1623,6 @@
             }
           }
 
-          // Swell de Prato (Reverse Cymbal + Crash no Tempo 1 da próxima música)
           if (opts.cymbalSwell) {
             const cymWav = buildCymbalSwellCrashWav(nextTargetBpm);
             const cymFile = `Swell_Crash_${Math.round(nextTargetBpm)}bpm.wav`;
@@ -1373,16 +1655,15 @@
         logHtml += `<div class="text-amber-300">✓ <strong>${i + 1}. ${b.musica}</strong> (${effectiveTom}, ${semitones >= 0 ? "+" + semitones : semitones} st, ${targetBpm} BPM${slidesInfo}) • Corte: ${formatMedleyCutTime(startSoffs) || "00:00"} → ${formatMedleyCutTime(rawEndSec)}</div>`;
       }
 
-      // 8. Monta Tracks finais (Audio + MIDI + Lyrics)
+      // TRACK "Lyrics" SEMPRE COMO TRACK 1 (antes de "Holyrics MIDI" e fora de pastas!)
       const lyricsTrackXml = (opts.includeLyrics && medleyLyricsSlides.length > 0)
-        ? buildReaperLyricsTrackXml(medleyLyricsSlides, cursorSec)
+        ? buildMedleyLyricsTrackXmlPro(medleyLyricsSlides, cursorSec)
         : "";
-      const tracksXml = buildReaperTracksXmlFromSlots(slotsList, routing, muteFlags) + lyricsTrackXml;
+      const tracksXml = lyricsTrackXml + buildReaperTracksXmlFromSlots(slotsList, routing, muteFlags);
       const tempoEnv = tempoPoints ? `  <TEMPOENVEX\n${tempoPoints}  >\n` : "";
       const rppContent = `<REAPER_PROJECT 0.1 "7.0" 1730000000\n  TEMPO ${firstBpm} 4 4\n${tempoEnv}${markersRpp}${tracksXml}>\n`;
       const safeRppName = sanitizeFileSystemName(`Medley_DOXA_${activeMedley.nome}.rpp`, "Medley_DOXA.rpp", "rpp");
 
-      // Salva também a Letra .TXT do Holyrics na pasta local quando estiver baixando offline
       let extraTxtMsg = "";
       if (downloadOffline && localVsRootHandle) {
         try {
@@ -1398,6 +1679,21 @@
         } catch (eTxt) {}
       }
 
+      let warningsHtml = "";
+      if (skippedLargeFiles.length > 0) {
+        warningsHtml = `
+          <div class="mt-2 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/40 text-amber-200 text-[11px] space-y-1">
+            <div class="font-bold">⚠️ ${skippedLargeFiles.length} arquivo(s) acima de 38 MB não foram baixados pelo Apps Script (o .RPP foi gerado normalmente):</div>
+            ${skippedLargeFiles.map(sf => `
+              <div class="flex flex-wrap items-center justify-between gap-2 border-t border-amber-500/20 pt-1">
+                <span>• <strong>${sf.musica}</strong> → <code>${sf.pasta}\\${sf.arquivo}</code> <span class="text-amber-300/80">(${sf.motivo})</span></span>
+                ${sf.directUrl ? `<a href="${sf.directUrl}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded bg-amber-500 text-slate-950 font-bold hover:bg-amber-400">Baixar direto do Drive</a>` : ""}
+              </div>
+            `).join("")}
+            <div class="text-[10px] text-slate-300 pt-1">Salve o(s) arquivo(s) acima dentro da subpasta indicada (ou converta o .WAV para .M4A/.MP3 no Drive) e abra o .RPP no REAPER.</div>
+          </div>`;
+      }
+
       let savedDirectly = false;
       if (localVsRootHandle) {
         try {
@@ -1406,7 +1702,7 @@
           await w.write(rppContent);
           await w.close();
           savedDirectly = true;
-          statusBox.innerHTML = `<p class="font-bold text-emerald-300 mb-1">✅ Medley salvo em "${localVsRootHandle.name}\\${safeRppName}"${extraTxtMsg} (${medleyLyricsSlides.length} slides Lyrics/MIDI)!</p>${logHtml}`;
+          statusBox.innerHTML = `<p class="font-bold text-emerald-300 mb-1">✅ Medley salvo em "${localVsRootHandle.name}\\${safeRppName}"${extraTxtMsg} (${medleyLyricsSlides.length} slides Lyrics/MIDI)!</p>${logHtml}${warningsHtml}`;
         } catch (eS) {}
       }
       if (!savedDirectly) {
@@ -1414,14 +1710,736 @@
         a.href = URL.createObjectURL(new Blob([rppContent], { type: "application/octet-stream" }));
         a.download = safeRppName;
         a.click();
-        statusBox.innerHTML = `<p class="font-bold text-white mb-1">✅ Arquivo "${safeRppName}" gerado (${medleyLyricsSlides.length} slides Lyrics/MIDI)!</p>${logHtml}`;
+        statusBox.innerHTML = `<p class="font-bold text-white mb-1">✅ Arquivo "${safeRppName}" gerado (${medleyLyricsSlides.length} slides Lyrics/MIDI)!</p>${logHtml}${warningsHtml}`;
       }
     } catch (err) {
       statusBox.innerHTML = `<div class="text-rose-400">Erro ao exportar medley: ${err.message || err}</div>`;
     }
   };
 
-  // Inicializa o painel de opções assim que a aba Medleys existir
+  // ==========================================================================
+  // 7. EDITOR DE CIFRA POR REGIÕES NO CONSTRUTOR DE VS & MAPA (#view-midi)
+  // ==========================================================================
+  let vsChordRegionBlocks = [];
+  let vsChordLoadedSongName = "";
+
+  function getCurrentVsBuilderSongMeta() {
+    const rawName = (document.getElementById("midi-song-search")?.value || "").trim();
+    const bpm = Number(document.getElementById("midi-bpm-input")?.value) || 120;
+    const cat = rawName ? window.findFullSongByName(rawName) : null;
+    const musica = cat ? cat.musica : rawName;
+    const folderList = (typeof getAvailableReaperFolderList === "function") ? getAvailableReaperFolderList() : vsFolders;
+    const folderRef = musica ? findBestFolderMatch(musica, cat ? cat.autor : "", folderList) : "";
+    return {
+      rawName,
+      musica,
+      bpm,
+      cat,
+      isNewSong: !!(rawName && !cat),
+      folderRef
+    };
+  }
+
+  function getCurrentMidiStudioSlidesSnapshot() {
+    if (typeof midiSlides !== "undefined" && Array.isArray(midiSlides) && midiSlides.length > 0) {
+      return midiSlides.map(s => ({
+        text: String(s.text || "").trim(),
+        timeSec: Number(s.timeSec) || 0,
+        cueType: String(s.cueType || "").trim(),
+        skipped: !!s.skipped
+      }));
+    }
+    return [];
+  }
+
+  function buildHolyricsCleanTxtFromSlides(slides) {
+    const out = [];
+    (slides || []).forEach(sl => {
+      if (!sl || sl.skipped) return;
+      const txt = String(sl.text || "").trim();
+      if (!txt) return;
+      const isInstr = typeof isInstrumentalOrBlackoutSlide === "function"
+        ? isInstrumentalOrBlackoutSlide(sl)
+        : /^\[\s*(instrumental|solo|interl[uú]dio|tela\s*preta|blackout)\s*\]$/i.test(txt);
+      if (!isInstr) out.push(txt);
+    });
+    return out.join("\r\n\r\n");
+  }
+
+  function injectVsBuilderChordRegionsEditor() {
+    const viewMidi = document.getElementById("view-midi");
+    if (!viewMidi || document.getElementById("vs-chord-regions-card")) return;
+
+    const card = document.createElement("div");
+    card.id = "vs-chord-regions-card";
+    card.className = "bg-slate-900 border border-amber-500/40 rounded-2xl p-4 space-y-3 shadow-xl";
+    card.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-300">
+            <i class="fa-solid fa-guitar"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-white">4. Editor de Cifra por Regiões (Padronizado c/ Mapa &amp; Drive)</h3>
+            <p class="text-[11px] text-slate-400">Deixe as seções da cifra iguais às regiões da letra (<code class="text-amber-300">[VERSO 1]</code>, <code class="text-amber-300">[REFRÃO]</code>, <code class="text-amber-300">[PONTE]</code>) e salve direto na pasta Cifras + VS no Drive</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="window.doxaVsChordLoadCurrentSong()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-bold">
+            <i class="fa-solid fa-rotate mr-1"></i>Carregar Cifra da Música
+          </button>
+          <button type="button" onclick="window.doxaVsChordAutoStandardize()" class="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+            ✨ Auto-Padronizar &amp; Vincular Regiões
+          </button>
+        </div>
+      </div>
+
+      <div id="vs-chord-new-song-banner" class="hidden bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 space-y-2">
+        <div class="text-xs font-bold text-amber-200 flex items-center gap-1.5">
+          <i class="fa-solid fa-circle-plus"></i>
+          <span>Música nova detectada! Preencha Autor e Tom para cadastrá-la também na planilha <strong>Banco de Músicas</strong>:</span>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <input type="text" id="vs-chord-new-autor" placeholder="Autor / Cantor" class="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white" />
+          <input type="text" id="vs-chord-new-tom" placeholder="Tom (ex: G, D, Am)" class="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white" />
+          <input type="text" id="vs-chord-new-cat" placeholder="Categoria (ex: Adoração)" class="px-2.5 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white" />
+          <button type="button" onclick="window.doxaVsChordRegisterNewSong()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-black">
+            + Cadastrar no Banco
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-5 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-bold uppercase text-slate-300">Cifra Bruta / Texto Completo (.TXT)</label>
+            <button type="button" onclick="window.doxaVsChordSplitFromTextarea()" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-cyan-300">Quebrar em Blocos →</button>
+          </div>
+          <textarea id="vs-chord-raw-input" rows="12" placeholder="Cole aqui a cifra (ex: do Cifra Club ou da pasta Cifras) e clique em 'Auto-Padronizar & Vincular Regiões'..." class="w-full p-3 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-100 font-mono"></textarea>
+        </div>
+
+        <div class="lg:col-span-7 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold uppercase text-amber-300">Blocos por Região (<span id="vs-chord-blocks-count">0</span> seções)</span>
+            <button type="button" onclick="window.doxaVsChordAddBlock()" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-emerald-300 text-[11px] font-bold">+ Nova Seção</button>
+          </div>
+          <div id="vs-chord-blocks-list" class="space-y-2 max-h-[340px] overflow-y-auto custom-scroll pr-1">
+            <div class="text-center py-8 text-xs text-slate-500 bg-slate-950/60 rounded-xl border border-slate-800">
+              Selecione uma música acima ou cole a cifra ao lado e clique em <strong>Auto-Padronizar</strong>.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="vs-chord-save-status" class="hidden text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800"></div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-800">
+        <button type="button" onclick="window.doxaVsChordDownloadTxt()" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">
+          <i class="fa-solid fa-download mr-1"></i>Baixar Cifra .TXT
+        </button>
+        <button type="button" onclick="window.doxaVsChordSaveTxtOnlyDrive()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold">
+          <i class="fa-brands fa-google-drive mr-1"></i>Salvar Só Cifra .TXT (Pasta Cifras)
+        </button>
+        <button type="button" onclick="window.doxaVsChordSaveAllToDrive()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow">
+          <i class="fa-solid fa-cloud-arrow-up mr-1"></i>Salvar Tudo no Drive (Cifra .TXT + JSON + Letra .TXT)
+        </button>
+      </div>
+    `;
+    viewMidi.appendChild(card);
+  }
+
+  function renderVsChordBlocksUi() {
+    const listEl = document.getElementById("vs-chord-blocks-list");
+    const cntEl = document.getElementById("vs-chord-blocks-count");
+    if (cntEl) cntEl.textContent = String(vsChordRegionBlocks.length);
+    if (!listEl) return;
+
+    const meta = getCurrentVsBuilderSongMeta();
+    const banner = document.getElementById("vs-chord-new-song-banner");
+    if (banner) banner.classList.toggle("hidden", !meta.isNewSong);
+
+    if (!vsChordRegionBlocks.length) {
+      listEl.innerHTML = `<div class="text-center py-8 text-xs text-slate-500 bg-slate-950/60 rounded-xl border border-slate-800">Nenhum bloco ainda. Cole a cifra ao lado ou clique em <strong>+ Nova Seção</strong>.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = vsChordRegionBlocks.map((bl, idx) => {
+      const optsHtml = CANONICAL_SECTION_OPTIONS.map(o =>
+        `<option value="${o.label}" ${canonicalizeSectionTag(bl.label) === o.label ? "selected" : ""}>[${o.label}]</option>`
+      ).join("");
+      const timeStr = bl.timeSec > 0 ? formatMedleyCutTime(bl.timeSec) : "";
+      return `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1.5">
+              <span class="text-[10px] font-black text-slate-500">#${idx + 1}</span>
+              <select onchange="window.doxaVsChordUpdateBlockLabel(${idx}, this.value)" class="px-2 py-1 rounded-lg bg-slate-900 border border-amber-500/40 text-amber-300 text-[11px] font-black">
+                ${optsHtml}
+              </select>
+              <input type="text" value="${timeStr}" placeholder="mm:ss" onchange="window.doxaVsChordUpdateBlockTime(${idx}, this.value)" class="w-16 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-cyan-300 text-[11px] font-mono text-center" title="Tempo da região (puxado do JSON)" />
+            </div>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="window.doxaVsChordMoveBlock(${idx},-1)" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">↑</button>
+              <button type="button" onclick="window.doxaVsChordMoveBlock(${idx},1)" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px]">↓</button>
+              <button type="button" onclick="window.doxaVsChordRemoveBlock(${idx})" class="px-1.5 py-0.5 rounded bg-rose-900/50 text-rose-300 text-[10px]">✕</button>
+            </div>
+          </div>
+          <textarea rows="4" oninput="window.doxaVsChordUpdateBlockText(${idx}, this.value)" class="w-full p-2 bg-black border border-slate-800 rounded-lg text-[11px] text-slate-100 font-mono leading-snug">${String(bl.text || "").replace(/</g, "&lt;")}</textarea>
+        </div>`;
+    }).join("");
+  }
+
+  function rebuildRawChordTextareaFromBlocks() {
+    const ta = document.getElementById("vs-chord-raw-input");
+    if (!ta) return;
+    ta.value = vsChordRegionBlocks
+      .map(bl => `[${canonicalizeSectionTag(bl.label)}]\n${String(bl.text || "").trim()}`)
+      .join("\n\n");
+  }
+
+  function alignChordBlocksWithMidiSlides() {
+    const slides = getCurrentMidiStudioSlidesSnapshot();
+    const cueAnchors = slides.filter(s => s.cueType && s.timeSec >= 0);
+    if (!cueAnchors.length) return;
+
+    const usedCueIndices = new Set();
+    vsChordRegionBlocks.forEach(bl => {
+      const canon = canonicalizeSectionTag(bl.label);
+      const matchIdx = cueAnchors.findIndex((c, ci) => !usedCueIndices.has(ci) && canonicalizeSectionTag(c.cueType) === canon);
+      if (matchIdx >= 0) {
+        usedCueIndices.add(matchIdx);
+        bl.timeSec = Number(cueAnchors[matchIdx].timeSec) || 0;
+        bl.cueType = cueAnchors[matchIdx].cueType || canonicalLabelToCueType(canon);
+      }
+    });
+  }
+
+  window.doxaVsChordLoadCurrentSong = async function () {
+    injectVsBuilderChordRegionsEditor();
+        injectMidiFullMixAndChordShortcut();
+    const meta = getCurrentVsBuilderSongMeta();
+    const status = document.getElementById("vs-chord-save-status");
+    const ta = document.getElementById("vs-chord-raw-input");
+    if (!meta.musica) {
+      alert("Digite ou selecione uma música no campo 1 (Construtor de VS) primeiro.");
+      return;
+    }
+    vsChordLoadedSongName = meta.musica;
+    if (status) {
+      status.classList.remove("hidden");
+      status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300";
+      status.textContent = `Carregando cifra e regiões de "${meta.musica}"...`;
+    }
+
+    let rawTxt = "";
+    try {
+      const info = getResolvedSongDetails(meta.cat || { musica: meta.musica });
+      if (typeof extractAndCacheSongChordText === "function") {
+        rawTxt = await extractAndCacheSongChordText(info);
+      }
+      if (!rawTxt && navigator.onLine && scriptUrl) {
+        const res = await fetch(`${scriptUrl}?action=obterTextoCifra&musica=${encodeURIComponent(meta.musica)}&t=${Date.now()}`);
+        const d = await res.json();
+        if (d && d.texto) rawTxt = d.texto;
+      }
+    } catch (e) {}
+
+    let existingAuto = null;
+    try {
+      existingAuto = await fetchMedleyBlockAutomation({ musica: meta.musica, folderRef: meta.folderRef }, false);
+    } catch (eA) {}
+
+    if (existingAuto && Array.isArray(existingAuto.chordSections) && existingAuto.chordSections.length > 0) {
+      vsChordRegionBlocks = existingAuto.chordSections.map(cs => ({
+        label: canonicalizeSectionTag(cs.label || cs.cueType) || "VERSO 1",
+        cueType: cs.cueType || canonicalLabelToCueType(cs.label),
+        timeSec: Number(cs.timeSec) || 0,
+        text: String(cs.text || "")
+      }));
+      rebuildRawChordTextareaFromBlocks();
+    } else if (rawTxt && rawTxt.trim()) {
+      if (ta) ta.value = rawTxt;
+      vsChordRegionBlocks = parseChordTextIntoSections(rawTxt);
+      alignChordBlocksWithMidiSlides();
+    } else {
+      if (ta) ta.value = "";
+      vsChordRegionBlocks = [];
+    }
+
+    renderVsChordBlocksUi();
+    if (status) {
+      status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-emerald-300";
+      status.textContent = vsChordRegionBlocks.length
+        ? `✓ "${meta.musica}" carregada com ${vsChordRegionBlocks.length} seção(ões).`
+        : `Nenhuma cifra encontrada no Drive para "${meta.musica}". Cole a cifra no quadro à esquerda para criar uma nova!`;
+    }
+  };
+
+  window.doxaVsChordSplitFromTextarea = function () {
+    const raw = (document.getElementById("vs-chord-raw-input")?.value || "").trim();
+    if (!raw) return;
+    vsChordRegionBlocks = parseChordTextIntoSections(raw);
+    alignChordBlocksWithMidiSlides();
+    rebuildRawChordTextareaFromBlocks();
+    renderVsChordBlocksUi();
+  };
+
+  window.doxaVsChordAutoStandardize = function () {
+    const ta = document.getElementById("vs-chord-raw-input");
+    if (ta && ta.value.trim()) {
+      ta.value = standardizeChordTextTags(ta.value);
+      vsChordRegionBlocks = parseChordTextIntoSections(ta.value);
+    }
+    alignChordBlocksWithMidiSlides();
+    rebuildRawChordTextareaFromBlocks();
+    renderVsChordBlocksUi();
+  };
+
+  window.doxaVsChordAddBlock = function () {
+    vsChordRegionBlocks.push({ label: "REFRÃO", cueType: "REFRAO", timeSec: 0, text: "" });
+    renderVsChordBlocksUi();
+  };
+
+  window.doxaVsChordUpdateBlockLabel = function (idx, val) {
+    if (!vsChordRegionBlocks[idx]) return;
+    vsChordRegionBlocks[idx].label = canonicalizeSectionTag(val);
+    vsChordRegionBlocks[idx].cueType = canonicalLabelToCueType(val);
+    rebuildRawChordTextareaFromBlocks();
+  };
+
+  window.doxaVsChordUpdateBlockTime = function (idx, val) {
+    if (!vsChordRegionBlocks[idx]) return;
+    const str = String(val || "").trim();
+    let sec = 0;
+    if (str.includes(":")) {
+      const [m, s] = str.split(":");
+      sec = (parseInt(m, 10) || 0) * 60 + (parseFloat(s) || 0);
+    } else {
+      sec = parseFloat(str) || 0;
+    }
+    vsChordRegionBlocks[idx].timeSec = Math.max(0, sec);
+  };
+
+  window.doxaVsChordUpdateBlockText = function (idx, val) {
+    if (!vsChordRegionBlocks[idx]) return;
+    vsChordRegionBlocks[idx].text = val;
+    rebuildRawChordTextareaFromBlocks();
+  };
+
+  window.doxaVsChordMoveBlock = function (idx, dir) {
+    const t = idx + dir;
+    if (t < 0 || t >= vsChordRegionBlocks.length) return;
+    const tmp = vsChordRegionBlocks[idx];
+    vsChordRegionBlocks[idx] = vsChordRegionBlocks[t];
+    vsChordRegionBlocks[t] = tmp;
+    rebuildRawChordTextareaFromBlocks();
+    renderVsChordBlocksUi();
+  };
+
+  window.doxaVsChordRemoveBlock = function (idx) {
+    vsChordRegionBlocks.splice(idx, 1);
+    rebuildRawChordTextareaFromBlocks();
+    renderVsChordBlocksUi();
+  };
+
+  window.doxaVsChordDownloadTxt = function () {
+    const meta = getCurrentVsBuilderSongMeta();
+    const txt = (document.getElementById("vs-chord-raw-input")?.value || "").trim();
+    if (!txt) { alert("Preencha ou carregue a cifra primeiro."); return; }
+    const fname = sanitizeFileSystemName(`${meta.musica || "Cifra_DOXA"}.txt`, "Cifra_DOXA.txt", "txt");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([standardizeChordTextTags(txt)], { type: "text/plain;charset=utf-8" }));
+    a.download = fname;
+    a.click();
+  };
+
+  window.doxaVsChordRegisterNewSong = async function () {
+    const meta = getCurrentVsBuilderSongMeta();
+    if (!meta.musica) { alert("Digite o nome da música no campo 1."); return; }
+    if (!scriptUrl) { alert("URL do Apps Script não configurada."); return; }
+
+    const autor = (document.getElementById("vs-chord-new-autor")?.value || "").trim();
+    const tom = (document.getElementById("vs-chord-new-tom")?.value || "C").trim();
+    const categoria = (document.getElementById("vs-chord-new-cat")?.value || "Adoração").trim();
+    const yt = (document.getElementById("midi-youtube-url")?.value || "").trim();
+
+    const status = document.getElementById("vs-chord-save-status");
+    if (status) {
+      status.classList.remove("hidden");
+      status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300";
+      status.textContent = `Cadastrando "${meta.musica}" no Banco de Músicas...`;
+    }
+
+    try {
+      const payload = {
+        action: "saveSong",
+        song: {
+          vezes: 0,
+          musica: meta.musica,
+          autor,
+          tom,
+          tempo: String(meta.bpm || 120),
+          categoria,
+          dificuldade: "Média",
+          ref: "",
+          audio: yt,
+          cifra: "",
+          cifraDoxa: meta.musica,
+          letra: ""
+        }
+      };
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data && data.status === "ok") {
+        if (typeof syncFromGoogleSheet === "function") await syncFromGoogleSheet(true);
+        renderVsChordBlocksUi();
+        if (status) {
+          status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300";
+          status.textContent = `✅ "${meta.musica}" cadastrada no Banco de Músicas!`;
+        }
+      } else {
+        throw new Error((data && data.message) || "Erro ao cadastrar");
+      }
+    } catch (e) {
+      if (status) {
+        status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-rose-500/40 text-rose-300";
+        status.textContent = `Erro ao cadastrar música: ${e.message || e}`;
+      }
+    }
+  };
+
+  window.doxaVsChordSaveTxtOnlyDrive = async function () {
+    const meta = getCurrentVsBuilderSongMeta();
+    const rawTxt = (document.getElementById("vs-chord-raw-input")?.value || "").trim();
+    if (!meta.musica) { alert("Selecione ou digite o nome da música no campo 1."); return; }
+    if (!rawTxt) { alert("Cole ou edite a cifra antes de salvar."); return; }
+    if (!scriptUrl) { alert("URL do Apps Script não configurada."); return; }
+
+    const cleanTxt = standardizeChordTextTags(rawTxt);
+    const status = document.getElementById("vs-chord-save-status");
+    if (status) {
+      status.classList.remove("hidden");
+      status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300";
+      status.textContent = `Salvando "${meta.musica}.txt" na pasta Cifras do Google Drive...`;
+    }
+
+    try {
+      const res = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "salvarCifraTxtDrive", musica: meta.musica, texto: cleanTxt })
+      });
+      const d = await res.json();
+      if (!d || d.status !== "ok") throw new Error((d && d.message) || "Falha ao gravar .txt");
+
+      await dbPut("chords", "txt_" + normalizeSongKey(meta.musica), cleanTxt);
+      if (status) {
+        status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300";
+        status.textContent = `✅ Cifra "${d.fileName || (meta.musica + ".txt")}" salva na pasta Cifras do Drive!`;
+      }
+      return d;
+    } catch (e) {
+      if (status) {
+        status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-rose-500/40 text-rose-300";
+        status.textContent = `Erro ao salvar cifra no Drive: ${e.message || e}`;
+      }
+      return null;
+    }
+  };
+
+  window.doxaVsChordSaveAllToDrive = async function () {
+    const meta = getCurrentVsBuilderSongMeta();
+    if (!meta.musica) { alert("Selecione ou digite o nome da música no campo 1."); return; }
+    if (!scriptUrl) { alert("URL do Apps Script não configurada."); return; }
+
+    const status = document.getElementById("vs-chord-save-status");
+    if (status) {
+      status.classList.remove("hidden");
+      status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-amber-300";
+      status.textContent = `Salvando Cifra .TXT + doxa_automacao.json + Letra .TXT para "${meta.musica}"...`;
+    }
+
+    try {
+      const msgs = [];
+      const rawTxt = (document.getElementById("vs-chord-raw-input")?.value || "").trim();
+      if (rawTxt) {
+        if (!vsChordRegionBlocks.length) vsChordRegionBlocks = parseChordTextIntoSections(rawTxt);
+        alignChordBlocksWithMidiSlides();
+        rebuildRawChordTextareaFromBlocks();
+        const rCifra = await window.doxaVsChordSaveTxtOnlyDrive();
+        if (rCifra && rCifra.status === "ok") msgs.push(`Cifra: ${rCifra.fileName}`);
+      }
+
+      let existingAuto = await fetchMedleyBlockAutomation({ musica: meta.musica, folderRef: meta.folderRef }, false);
+      const currentSlides = getCurrentMidiStudioSlidesSnapshot();
+      const slidesFinal = currentSlides.length > 0 ? currentSlides : ((existingAuto && existingAuto.slides) || []);
+      const cuesFinal = slidesFinal
+        .filter(s => s.cueType && Number(s.timeSec) >= 0)
+        .map(s => ({ label: canonicalizeSectionTag(s.cueType), cueType: s.cueType, timeSec: Number(s.timeSec) || 0 }));
+
+      const automacaoPayload = Object.assign({}, existingAuto || {}, {
+        musica: meta.musica,
+        bpm: meta.bpm || (existingAuto && existingAuto.bpm) || 120,
+        updatedAt: new Date().toISOString(),
+        slides: slidesFinal,
+        cues: cuesFinal.length ? cuesFinal : ((existingAuto && existingAuto.cues) || []),
+        chordSections: vsChordRegionBlocks.map(bl => ({
+          label: canonicalizeSectionTag(bl.label),
+          cueType: bl.cueType || canonicalLabelToCueType(bl.label),
+          timeSec: Number(bl.timeSec) || 0,
+          text: String(bl.text || "").trim()
+        }))
+      });
+
+      const holyricsTxt = buildHolyricsCleanTxtFromSlides(slidesFinal)
+        || (document.getElementById("midi-raw-lyrics")?.value || "").trim();
+
+      const resAuto = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "salvarAutomacaoMusicaDrive",
+          musica: meta.musica,
+          folderRef: (meta.folderRef && !String(meta.folderRef).startsWith("LOCAL::")) ? meta.folderRef : "",
+          automacao: automacaoPayload,
+          holyricsTxt: holyricsTxt
+        })
+      });
+      const dAuto = await resAuto.json();
+      if (dAuto && dAuto.status === "ok") {
+        const dbKey = dAuto.folderRef ? ("vsAuto_" + dAuto.folderRef) : ("vsAuto_song_" + normalizeSongKey(meta.musica));
+        await dbPut("catalog", dbKey, automacaoPayload);
+        medleyAutoDataCache["ref::" + (dAuto.folderRef || "")] = automacaoPayload;
+        medleyAutoDataCache["song::" + normalizeSongKey(meta.musica)] = automacaoPayload;
+        msgs.push(`VS Drive (${dAuto.folderName}): ${(dAuto.savedFiles || []).join(", ")}`);
+      } else {
+        throw new Error((dAuto && dAuto.message) || "Falha ao salvar automação no Drive");
+      }
+
+      if (status) {
+        status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-emerald-500/40 text-emerald-300";
+        status.textContent = `✅ Salvo com sucesso! ${msgs.join(" | ")}`;
+      }
+    } catch (err) {
+      if (status) {
+        status.className = "text-xs font-semibold p-2.5 rounded-xl bg-slate-950 border border-rose-500/40 text-rose-300";
+        status.textContent = `Erro ao salvar no Drive: ${err.message || err}`;
+      }
+    }
+  };
+
+
+  // ==========================================================================
+  // 8. MÚSICA TODA DO VS (MIX LEVE MONO 22kHz) + ATALHO CIFRA NO CONSTRUTOR VS
+  // ==========================================================================
+  const vsFullMixBlobUrlCache = {};
+  const NON_MUSIC_STEM_RE = /(click|metronom|guia|guide|cue|pad|continuous_pad|loop_pad|contagem)/i;
+
+  function injectMidiFullMixAndChordShortcut() {
+    const viewMidi = document.getElementById("view-midi");
+    if (!viewMidi) return;
+
+    // 1. Atalho no topo do Construtor de VS para rolar direto ao Bloco 4 (Cifra por Regiões)
+    const btnMid = viewMidi.querySelector("button[onclick*='downloadHolyricsMidiFile']");
+    if (btnMid && !document.getElementById("btn-midi-goto-chords")) {
+      const goBtn = document.createElement("button");
+      goBtn.type = "button";
+      goBtn.id = "btn-midi-goto-chords";
+      goBtn.onclick = () => {
+        injectVsBuilderChordRegionsEditor();
+        injectMidiFullMixAndChordShortcut();
+        const card = document.getElementById("vs-chord-regions-card");
+        if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      goBtn.className = "px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow";
+      goBtn.innerHTML = `<i class="fa-solid fa-guitar"></i><span>Cifra por Regiões</span>`;
+      btnMid.insertAdjacentElement("beforebegin", goBtn);
+    }
+
+    // 2. Botão "🎵 Música Toda do VS (Mix)" ao lado de "Puxar Vocals do VS (Moises)" / acima do player
+    const audioEl = document.getElementById("midi-local-audio");
+    if (audioEl && !document.getElementById("btn-midi-load-full-vs-mix")) {
+      const wrap = document.createElement("div");
+      wrap.id = "midi-full-vs-mix-wrap";
+      wrap.className = "space-y-1.5";
+      wrap.innerHTML = `
+        <button type="button" id="btn-midi-load-full-vs-mix" onclick="window.doxaMidiLoadFullVsMix()" class="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/45 text-amber-200 text-xs font-extrabold flex items-center justify-center gap-2 transition">
+          <i class="fa-solid fa-music"></i>
+          <span>Puxar Música Toda do VS (Mix Instrumental + Voz)</span>
+        </button>
+        <div id="midi-full-vs-mix-status" class="hidden text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-amber-300"></div>
+      `;
+      audioEl.insertAdjacentElement("beforebegin", wrap);
+    }
+  }
+
+  async function decodeAudioBlobToMono22k(arrayBuffer) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const tempCtx = new AudioCtx();
+    try {
+      const decoded = await tempCtx.decodeAudioData(arrayBuffer.slice(0));
+      const targetSr = 22050;
+      const outLen = Math.max(1, Math.ceil(decoded.duration * targetSr));
+      const offline = new OfflineAudioContext(1, outLen, targetSr);
+      const src = offline.createBufferSource();
+      src.buffer = decoded;
+      src.connect(offline.destination);
+      src.start(0);
+      const rendered = await offline.startRendering();
+      return rendered.getChannelData(0);
+    } finally {
+      try { await tempCtx.close(); } catch (e) {}
+    }
+  }
+
+  window.doxaMidiLoadFullVsMix = async function () {
+    const meta = getCurrentVsBuilderSongMeta();
+    const statusEl = document.getElementById("midi-full-vs-mix-status");
+    const btn = document.getElementById("btn-midi-load-full-vs-mix");
+    const audioEl = document.getElementById("midi-local-audio");
+
+    const setStatus = (html, cls = "text-amber-300") => {
+      if (!statusEl) return;
+      statusEl.classList.remove("hidden");
+      statusEl.className = `text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 ${cls}`;
+      statusEl.innerHTML = html;
+    };
+
+    if (!meta.musica) {
+      alert("Escolha ou digite o nome da música no campo 1 primeiro.");
+      return;
+    }
+
+    if (vsFolders.length === 0 && localVsSubfolders.length === 0) {
+      setStatus(`<i class="fa-solid fa-spinner fa-spin mr-1"></i>Carregando pastas VS...`);
+      await loadVsFolders(false);
+    }
+
+    const folderList = getAvailableReaperFolderList();
+    const folderRef = findBestFolderMatch(meta.musica, meta.cat ? meta.cat.autor : "", folderList);
+    if (!folderRef) {
+      setStatus(`⚠️ Nenhuma pasta VS encontrada para "${meta.musica}".`, "text-rose-300");
+      return;
+    }
+
+    // Se já gerou o mix nesta sessão, carrega instantaneamente
+    if (vsFullMixBlobUrlCache[folderRef] && audioEl) {
+      audioEl.src = vsFullMixBlobUrlCache[folderRef];
+      audioEl.classList.remove("hidden");
+      try { audioEl.load(); } catch (e) {}
+      setStatus(`✓ Mix completo carregado da memória (${meta.musica}).`, "text-emerald-300");
+      return;
+    }
+
+    if (btn) btn.disabled = true;
+    try {
+      const stemsToLoad = []; // { name, loader: async () => ArrayBuffer }
+      const skipped = [];
+
+      if (String(folderRef).startsWith("LOCAL::")) {
+        const lf = localVsSubfolders.find(f => f.folderRef === folderRef);
+        if (lf && Array.isArray(lf.files)) {
+          lf.files.forEach(entry => {
+            if (/\.(mid|midi|json|txt|rpp)$/i.test(entry.name)) return;
+            if (NON_MUSIC_STEM_RE.test(entry.name)) return;
+            stemsToLoad.push({
+              name: entry.name,
+              loader: async () => {
+                const f = await entry.handle.getFile();
+                return await f.arrayBuffer();
+              }
+            });
+          });
+        }
+      } else {
+        const df = vsFolders.find(f => f.folderRef === folderRef);
+        if (df) {
+          let faixasData = await dbGet("catalog", "vsFolder_" + df.folderRef);
+          if ((!faixasData || !Array.isArray(faixasData.faixas)) && navigator.onLine && scriptUrl) {
+            const res = await fetch(`${scriptUrl}?action=listarFaixasVs&folderRef=${encodeURIComponent(df.folderRef)}&t=${Date.now()}`);
+            const d = await res.json();
+            if (d && d.status === "ok") {
+              faixasData = d;
+              await dbPut("catalog", "vsFolder_" + df.folderRef, d);
+            }
+          }
+          const faixas = ((faixasData && faixasData.faixas) || []).filter(fx => {
+            const nm = fx.nomeArquivo || fx.nomeFaixa || "";
+            if (/\.(mid|midi|json|txt|rpp)$/i.test(nm)) return false;
+            if (NON_MUSIC_STEM_RE.test(nm)) return false;
+            return true;
+          });
+          faixas.forEach(fx => {
+            stemsToLoad.push({
+              name: fx.nomeArquivo || fx.nomeFaixa || "Faixa",
+              loader: async () => {
+                const raw = await fetchTrackCachedOrNetwork(fx.audioRef, false);
+                return base64ToUint8Array(raw.base64).buffer;
+              }
+            });
+          });
+        }
+      }
+
+      if (stemsToLoad.length === 0) {
+        setStatus(`⚠️ Nenhuma faixa musical encontrada na pasta VS de "${meta.musica}".`, "text-rose-300");
+        return;
+      }
+
+      let mixedPcm = null;
+      let loadedCount = 0;
+
+      for (let i = 0; i < stemsToLoad.length; i++) {
+        const st = stemsToLoad[i];
+        setStatus(`<i class="fa-solid fa-spinner fa-spin mr-1"></i>Carregando e mixando ${i + 1}/${stemsToLoad.length}: <strong>${st.name}</strong>...`);
+        try {
+          const ab = await st.loader();
+          const chData = await decodeAudioBlobToMono22k(ab);
+          if (!mixedPcm) {
+            mixedPcm = new Float32Array(chData.length);
+          } else if (chData.length > mixedPcm.length) {
+            const grown = new Float32Array(chData.length);
+            grown.set(mixedPcm);
+            mixedPcm = grown;
+          }
+          for (let j = 0; j < chData.length; j++) {
+            mixedPcm[j] += chData[j];
+          }
+          loadedCount++;
+        } catch (eSt) {
+          skipped.push(`${st.name} (${eSt && eSt.message ? eSt.message : "erro"})`);
+        }
+      }
+
+      if (!mixedPcm || loadedCount === 0) {
+        setStatus(`❌ Não foi possível decodificar as faixas (${skipped.join("; ")}).`, "text-rose-300");
+        return;
+      }
+
+      setStatus(`<i class="fa-solid fa-spinner fa-spin mr-1"></i>Finalizando áudio leve (22 kHz mono)...`);
+      const wavBlob = encodeMonoWav16(mixedPcm, 22050);
+      const url = URL.createObjectURL(wavBlob);
+      vsFullMixBlobUrlCache[folderRef] = url;
+
+      if (audioEl) {
+        audioEl.src = url;
+        audioEl.classList.remove("hidden");
+        try { audioEl.load(); } catch (e) {}
+      }
+
+      const skipNote = skipped.length ? ` • <span class="text-amber-300">Pulados: ${skipped.length} (&gt;38 MB)</span>` : "";
+      setStatus(`✅ Música completa pronta (${loadedCount} stems mixados, ${(wavBlob.size / (1024 * 1024)).toFixed(1)} MB)${skipNote}! Dê Play abaixo.`, "text-emerald-300");
+    } catch (err) {
+      setStatus(`Erro ao montar mix: ${err && err.message ? err.message : err}`, "text-rose-300");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
+
   const _origSwitchTabMedleyPro = window.switchTab;
   window.switchTab = function (tab) {
     if (_origSwitchTabMedleyPro) _origSwitchTabMedleyPro(tab);
@@ -1432,9 +2450,20 @@
           preloadActiveMedleyAutomations(false);
         }
       }, 60);
+    } else if (tab === "midi") {
+      setTimeout(() => {
+        injectVsBuilderChordRegionsEditor();
+        injectMidiFullMixAndChordShortcut();
+        const meta = getCurrentVsBuilderSongMeta();
+        if (meta.musica && meta.musica !== vsChordLoadedSongName) {
+          window.doxaVsChordLoadCurrentSong();
+        }
+      }, 80);
     }
   };
 
   injectMedleyProOptionsPanel();
-  console.log("[DOXA] Medley Pro v7.0.3 carregado com sucesso.");
+  injectVsBuilderChordRegionsEditor();
+        injectMidiFullMixAndChordShortcut();
+  console.log("[DOXA] Medley Pro + Editor de Cifra por Regiões + Remote Lyrics Fix v7.0.7 carregado.");
 })();
