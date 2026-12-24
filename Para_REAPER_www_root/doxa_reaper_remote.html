@@ -359,6 +359,57 @@
     .tm-warn .tm-rem { color: #f87171; animation: tmPulse 0.6s infinite alternate; }
     .tm-warn .tm-fill { background: linear-gradient(90deg, #dc2626, #f87171); }
     @keyframes tmPulse { from { opacity: 1; } to { opacity: 0.45; } }
+
+    /* DOXA Remote v7.0.2 — Cockpit 3 Colunas (PC / Tablet Paisagem) */
+    @media (min-width: 1120px) {
+      main {
+        max-width: 1680px;
+        grid-template-columns: 320px minmax(0, 1fr) 265px;
+        align-items: start;
+        gap: 14px;
+      }
+      #card-transport {
+        grid-column: 1;
+        grid-row: 1 / span 12;
+        position: sticky;
+        top: 66px;
+        max-height: calc(100vh - 80px);
+        overflow-y: auto;
+        z-index: 25;
+      }
+      #card-transport .transport-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      }
+      #card-transport #btn-play {
+        grid-column: 1 / -1;
+      }
+      #card-transport .time-monitor-box {
+        grid-template-columns: 1fr !important;
+      }
+      #card-quick {
+        grid-column: 3;
+        grid-row: 1 / span 12;
+        position: sticky;
+        top: 66px;
+        max-height: calc(100vh - 80px);
+        overflow-y: auto;
+        z-index: 24;
+      }
+      #card-quick .voice-only-bar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      #card-quick #btn-voice-only {
+        min-width: 0 !important;
+        width: 100%;
+      }
+      #card-quick .quick-grid {
+        grid-template-columns: 1fr !important;
+      }
+      main > section:not(#card-transport):not(#card-quick) {
+        grid-column: 2;
+      }
+    }
   </style>
 </head>
 <body>
@@ -1157,8 +1208,8 @@
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'LYRICS') {
           const rawLyr = (p[3] || '');
           const partsLyr = rawLyr.split('|||');
-          const curTxt = (partsLyr[0] || '').replace(/\\n/g, '\n').trim();
-          const nxtTxt = (partsLyr[1] || '').replace(/\\n/g, '\n').trim();
+          const curTxt = (partsLyr[0] || '').replace(/\\n/g, '\n').replace(/\\+\s*$/gm, '').trim();
+          const nxtTxt = (partsLyr[1] || '').replace(/\\n/g, '\n').replace(/\\+\s*$/gm, '').trim();
           updateLyricsDisplay(curTxt, nxtTxt);
         } else if (p[0] === 'EXTSTATE' && p[1] === 'DOXA_PLAYLIST' && p[2] === 'TABS') {
           gotExtTabs = true;
@@ -1912,7 +1963,7 @@
     function smartJumpToRegion(idx) {
       const r = regions[idx];
       if (!r) return;
-      if (isPlaying && remoteQuantizeJump && remoteLastMeasureNum > 0) {
+      if (((playState & 1) !== 0) && remoteQuantizeJump && remoteLastMeasureNum > 0) {
         remotePendingJump = { startSec: r.start, name: r.name, targetMeasure: remoteLastMeasureNum + 1 };
         const bar = document.getElementById('remote-pending-jump-bar');
         const txt = document.getElementById('remote-pending-jump-txt');
@@ -1931,7 +1982,7 @@
       _origRenderRegionsV695();
       const curIdx = getCurrentRegionIndex();
       // Checa se entrou na região com Loop Preset (∞) armado
-      if (isPlaying && remoteArmedLoopRgnIdx !== null && curIdx === remoteArmedLoopRgnIdx && regions[curIdx]) {
+      if (((playState & 1) !== 0) && remoteArmedLoopRgnIdx !== null && curIdx === remoteArmedLoopRgnIdx && regions[curIdx]) {
         const r = regions[curIdx];
         remoteArmedLoopRgnIdx = null;
         sendCmd(`SET/EXTSTATE/DOXA_PLAYLIST/LOOP_RGN/${r.start.toFixed(4)}:${r.end.toFixed(4)}`, true);
@@ -1956,7 +2007,7 @@
       const m = bp.match(/(\d+)\./);
       if (m) {
         const curMeas = parseInt(m[1], 10) || 0;
-        if (remotePendingJump && isPlaying && curMeas >= remotePendingJump.targetMeasure) {
+        if (remotePendingJump && ((playState & 1) !== 0) && curMeas >= remotePendingJump.targetMeasure) {
           const targetSec = remotePendingJump.startSec;
           cancelRemotePendingJump();
           jumpToSec(targetSec);

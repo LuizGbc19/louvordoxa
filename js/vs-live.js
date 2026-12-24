@@ -101,9 +101,35 @@
     return "OUTROS";
   }
 
+  let _iosAudioUnlocked = false;
+  function unlockIosAudioSync(ctx) {
+    if (!ctx) return;
+    try {
+      if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+        navigator.audioSession.type = "playback";
+      }
+    } catch (e) {}
+    try {
+      if (ctx.state === "suspended" || ctx.state === "interrupted") {
+        ctx.resume().catch(() => {});
+      }
+    } catch (e) {}
+    if (!_iosAudioUnlocked) {
+      try {
+        const silentBuf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = silentBuf;
+        src.connect(ctx.destination);
+        src.start(0);
+        _iosAudioUnlocked = true;
+      } catch (e) {}
+    }
+  }
+
   function ensureLiveAudioGraph() {
     const ctx = ensureAudioContext();
     if (!ctx) return null;
+    unlockIosAudioSync(ctx);
     if (!liveMasterGain || liveMasterGain.context !== ctx) {
       liveMasterGain = ctx.createGain();
       liveMasterGain.gain.value = 1.0;
@@ -206,8 +232,11 @@
     const loadedRefs = Object.keys(liveBuffers);
     if (!loadedRefs.length) return;
 
+    if (ctx.state === "suspended" || ctx.state === "interrupted") {
+      ctx.resume().catch(() => {});
+    }
     const safeOffset = Math.max(0, Math.min(Math.max(0, liveDuration - 0.05), Number(offsetSec) || 0));
-    const startAt = ctx.currentTime + 0.04;
+    const startAt = ctx.currentTime + 0.08;
 
     if (liveMasterGain) {
       liveMasterGain.gain.cancelScheduledValues(ctx.currentTime);
@@ -416,21 +445,36 @@
         return;
       }
 
-      updateTimelineDisplay(cur);
-      syncLyricsAndSectionsUi(cur);
+      const nowMs = performance.now();
+      if (nowMs - _lastUiDrawMs >= 55) {
+        _lastUiDrawMs = nowMs;
+        updateTimelineDisplay(cur);
+        syncLyricsAndSectionsUi(cur);
+      }
       liveRafId = requestAnimationFrame(tick);
     };
+    _lastUiDrawMs = 0;
     liveRafId = requestAnimationFrame(tick);
   }
 
+  let _lastUiDrawMs = 0;
+  let _lastRenderedSecInt = -1;
+  let _lastRenderedDurInt = -1;
+
   function updateTimelineDisplay(curSec) {
-    const elCur = document.getElementById("vs-current-time");
-    const elRem = document.getElementById("vs-remaining-time");
-    const elTot = document.getElementById("vs-total-duration");
+    const curInt = Math.floor(curSec || 0);
+    const durInt = Math.floor(liveDuration || 0);
+    if (curInt !== _lastRenderedSecInt || durInt !== _lastRenderedDurInt) {
+      _lastRenderedSecInt = curInt;
+      _lastRenderedDurInt = durInt;
+      const elCur = document.getElementById("vs-current-time");
+      const elRem = document.getElementById("vs-remaining-time");
+      const elTot = document.getElementById("vs-total-duration");
+      if (elCur) elCur.textContent = formatSeconds(curSec);
+      if (elTot) elTot.textContent = formatSeconds(liveDuration);
+      if (elRem) elRem.textContent = "-" + formatSeconds(Math.max(0, liveDuration - curSec));
+    }
     const seek = document.getElementById("vs-master-seek");
-    if (elCur) elCur.textContent = formatSeconds(curSec);
-    if (elTot) elTot.textContent = formatSeconds(liveDuration);
-    if (elRem) elRem.textContent = "-" + formatSeconds(Math.max(0, liveDuration - curSec));
     if (seek && liveDuration > 0) seek.value = Math.min(100, (curSec / liveDuration) * 100);
     drawVsWaveform(curSec);
   }
@@ -963,76 +1007,100 @@
     drawVsWaveform(getCurrentLiveTime());
   }
 
+  let _wfCacheCanvas = null;
+  let _wfCachePlayedCanvas = null;
+  let _wfCacheKey = "";
+
   function drawVsWaveform(curSec = 0) {
     const canvas = document.getElementById("vs-waveform-canvas");
     if (!canvas) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const w = canvas.clientWidth || 600;
     const h = canvas.clientHeight || 82;
-    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-      canvas.width = Math.round(w * dpr);
-      canvas.height = Math.round(h * dpr);
-    }
-    const ctx = canvas.getContext("2d");
-    ctx.save();
-    ctx.scale(dpr, dpr);
-
-    ctx.fillStyle = "#060609";
-    ctx.fillRect(0, 0, w, h);
-
-    // Loop A-B
-    if (liveDuration > 0 && liveLoopA !== null && liveLoopB !== null && liveLoopB > liveLoopA) {
-      const xA = (liveLoopA / liveDuration) * w;
-      const xB = (liveLoopB / liveDuration) * w;
-      ctx.fillStyle = liveLoopOn ? "rgba(234, 179, 8, 0.22)" : "rgba(234, 179, 8, 0.09)";
-      ctx.fillRect(xA, 0, Math.max(2, xB - xA), h);
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect(xA, 0, 2, h);
-      ctx.fillRect(xB - 2, 0, 2, h);
-    } else if (liveDuration > 0 && liveLoopA !== null) {
-      ctx.fillStyle = "#facc15";
-      ctx.fillRect((liveLoopA / liveDuration) * w, 0, 2, h);
+    const cw = Math.round(w * dpr);
+    const ch = Math.round(h * dpr);
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
     }
 
-    const progRatio = liveDuration > 0 ? Math.max(0, Math.min(1, curSec / liveDuration)) : 0;
-    const bars = liveWaveformPeaks.length ? liveWaveformPeaks : Array.from({ length: 120 }, (_, i) => 0.14 + 0.08 * Math.sin(i * 0.4));
-    const barW = w / bars.length;
-    const midY = h * 0.56;
+    const skipSig = Array.from(liveSkippedSections).sort((a, b) => a - b).join(",");
+    const cacheKey = `${cw}x${ch}|${liveDuration.toFixed(2)}|${liveWaveformPeaks.length}|${liveLoopA}|${liveLoopB}|${liveLoopOn}|${liveSections.length}|${skipSig}`;
 
-    for (let i = 0; i < bars.length; i++) {
-      const amp = bars[i] * (h * 0.36);
-      const x = i * barW;
-      const played = (i / bars.length) <= progRatio;
-      ctx.fillStyle = played ? "#eab308" : "#334155";
-      ctx.fillRect(x + 0.5, midY - amp, Math.max(1.2, barW - 1.2), amp * 2);
-    }
+    if (!_wfCacheCanvas || !_wfCachePlayedCanvas || _wfCacheKey !== cacheKey) {
+      _wfCacheKey = cacheKey;
+      if (!_wfCacheCanvas) _wfCacheCanvas = document.createElement("canvas");
+      if (!_wfCachePlayedCanvas) _wfCachePlayedCanvas = document.createElement("canvas");
+      _wfCacheCanvas.width = cw; _wfCacheCanvas.height = ch;
+      _wfCachePlayedCanvas.width = cw; _wfCachePlayedCanvas.height = ch;
 
-    // Marcadores de Seção & Cortes Não-Destrutivos (doxa_automacao.json) na waveform!
-    if (liveDuration > 0 && liveSections.length) {
-      ctx.font = "bold 9px Inter, sans-serif";
-      liveSections.forEach((sec, sIdx) => {
-        const sx = (sec.startSec / liveDuration) * w;
-        const ex = (Math.min(liveDuration, sec.endSec || liveDuration) / liveDuration) * w;
-        const isCut = liveSkippedSections.has(sIdx);
-        if (isCut) {
-          ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
-          ctx.fillRect(sx, 0, Math.max(2, ex - sx), h);
+      const bars = liveWaveformPeaks.length ? liveWaveformPeaks : Array.from({ length: 120 }, (_, i) => 0.14 + 0.08 * Math.sin(i * 0.4));
+      const barW = w / bars.length;
+      const midY = h * 0.56;
+
+      const renderLayer = (targetCtx, barColor) => {
+        targetCtx.save();
+        targetCtx.scale(dpr, dpr);
+        targetCtx.fillStyle = "#060609";
+        targetCtx.fillRect(0, 0, w, h);
+
+        if (liveDuration > 0 && liveLoopA !== null && liveLoopB !== null && liveLoopB > liveLoopA) {
+          const xA = (liveLoopA / liveDuration) * w;
+          const xB = (liveLoopB / liveDuration) * w;
+          targetCtx.fillStyle = liveLoopOn ? "rgba(234, 179, 8, 0.22)" : "rgba(234, 179, 8, 0.09)";
+          targetCtx.fillRect(xA, 0, Math.max(2, xB - xA), h);
+          targetCtx.fillStyle = "#facc15";
+          targetCtx.fillRect(xA, 0, 2, h);
+          targetCtx.fillRect(xB - 2, 0, 2, h);
+        } else if (liveDuration > 0 && liveLoopA !== null) {
+          targetCtx.fillStyle = "#facc15";
+          targetCtx.fillRect((liveLoopA / liveDuration) * w, 0, 2, h);
         }
-        ctx.fillStyle = isCut ? "rgba(248, 113, 113, 0.8)" : "rgba(56, 189, 248, 0.55)";
-        ctx.fillRect(sx, 0, 1.5, h);
-        const lbl = (isCut ? "✂ " : "") + sec.label.slice(0, 9);
-        const tw = ctx.measureText(lbl).width + 6;
-        ctx.fillStyle = isCut ? "rgba(127, 29, 29, 0.92)" : "rgba(15, 23, 42, 0.88)";
-        ctx.fillRect(sx + 2, 2, tw, 13);
-        ctx.fillStyle = isCut ? "#fca5a5" : "#38bdf8";
-        ctx.fillText(lbl, sx + 5, 11.5);
-      });
+
+        targetCtx.fillStyle = barColor;
+        const bw = Math.max(1.2, barW - 1.2);
+        for (let i = 0; i < bars.length; i++) {
+          const amp = bars[i] * (h * 0.36);
+          targetCtx.fillRect(i * barW + 0.5, midY - amp, bw, amp * 2);
+        }
+
+        if (liveDuration > 0 && liveSections.length) {
+          targetCtx.font = "bold 9px Inter, sans-serif";
+          liveSections.forEach((sec, sIdx) => {
+            const sx = (sec.startSec / liveDuration) * w;
+            const ex = (Math.min(liveDuration, sec.endSec || liveDuration) / liveDuration) * w;
+            const isCut = liveSkippedSections.has(sIdx);
+            if (isCut) {
+              targetCtx.fillStyle = "rgba(239, 68, 68, 0.28)";
+              targetCtx.fillRect(sx, 0, Math.max(2, ex - sx), h);
+            }
+            targetCtx.fillStyle = isCut ? "rgba(248, 113, 113, 0.8)" : "rgba(56, 189, 248, 0.55)";
+            targetCtx.fillRect(sx, 0, 1.5, h);
+            const lbl = (isCut ? "✂ " : "") + sec.label.slice(0, 9);
+            const tw = targetCtx.measureText(lbl).width + 6;
+            targetCtx.fillStyle = isCut ? "rgba(127, 29, 29, 0.92)" : "rgba(15, 23, 42, 0.88)";
+            targetCtx.fillRect(sx + 2, 2, tw, 13);
+            targetCtx.fillStyle = isCut ? "#fca5a5" : "#38bdf8";
+            targetCtx.fillText(lbl, sx + 5, 11.5);
+          });
+        }
+        targetCtx.restore();
+      };
+
+      renderLayer(_wfCacheCanvas.getContext("2d"), "#334155");
+      renderLayer(_wfCachePlayedCanvas.getContext("2d"), "#eab308");
     }
 
-    const px = progRatio * w;
+    const ctx = canvas.getContext("2d");
+    const progRatio = liveDuration > 0 ? Math.max(0, Math.min(1, curSec / liveDuration)) : 0;
+    const splitPx = Math.round(progRatio * cw);
+
+    ctx.drawImage(_wfCacheCanvas, 0, 0);
+    if (splitPx > 0) {
+      ctx.drawImage(_wfCachePlayedCanvas, 0, 0, splitPx, ch, 0, 0, splitPx, ch);
+    }
     ctx.fillStyle = "#ffffff";
-    ctx.fillRect(px - 1, 0, 2, h);
-    ctx.restore();
+    ctx.fillRect(Math.max(0, splitPx - dpr), 0, Math.max(2, Math.round(2 * dpr)), ch);
   }
 
   function handleWaveformClick(ev) {
