@@ -1,4 +1,4 @@
-const CACHE_NAME = "doxa-pwa-v7.0.2";
+const CACHE_NAME = "doxa-pwa-v7.0.3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -9,6 +9,7 @@ const ASSETS = [
   "./css/theme.css",
   "./js/core.js",
   "./js/vs-live.js",
+  "./js/medley-pro.js",
   "./js/gdrum-pro.js",
   "./js/pdf-doxa.js",
   "./js/palco.js",
