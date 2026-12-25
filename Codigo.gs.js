@@ -67,6 +67,10 @@ function doGet(e) {
     return listarEstilosGdrumDoDrive();
   }
 
+  if (action === 'listarEscalas') {
+    return listarEscalasPlanilha();
+  }
+
   if (action === 'listarMedleys') {
     return listarMedleysDoDrive();
   }
@@ -889,6 +893,12 @@ function obterPdfsBase64DoDrive(itensRepertorio) {
 
 function processarGravacao(payload) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (payload.action === 'salvarEscala') {
+    return salvarEscalaPlanilha(payload.escala);
+  }
+  if (payload.action === 'excluirEscala') {
+    return excluirEscalaPlanilha(payload.id);
+  }
   if (payload.action === 'salvarMedleyDrive') {
     return salvarMedleyNoDrive(payload);
   }
@@ -1800,6 +1810,14 @@ function salvarAutomacaoMusicaNoDrive(payload) {
       salvos.push(wavName);
     }
 
+    // 4. Salva Letra limpa para Holyrics (.TXT) na pasta VS da música (DOXA v7.0.8)
+    if (payload.holyricsTxt && String(payload.holyricsTxt).trim()) {
+      var txtName = safeTitle + '_Letra_Holyrics.txt';
+      var txtBlob = Utilities.newBlob(String(payload.holyricsTxt), 'text/plain;charset=utf-8', txtName);
+      substituirOuCriarArquivoNaPasta(pastaMusica, txtName, txtBlob);
+      salvos.push(txtName);
+    }
+
     return ContentService.createTextOutput(JSON.stringify({
       status: 'ok',
       folderRef: pastaMusica.getId(),
@@ -2543,4 +2561,103 @@ function excluirIndisponibilidadeNaPlanilha(ss, payload) {
     if (String(data[i][0]) === targetId) sh.deleteRow(i + 1);
   }
   return ContentService.createTextOutput(JSON.stringify({ status: 'ok' })).setMimeType(ContentService.MimeType.JSON);
+}
+
+
+// ============================================================================
+// FUNÇÕES DA ABA ESCALA MENSAL (DOXA v7.0.8 — PLANILHA ABA "Escalas")
+// ============================================================================
+function getOrCreateEscalasSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('Escalas');
+  if (!sh) {
+    sh = ss.insertSheet('Escalas');
+    sh.appendRow(['ID', 'Data', 'Culto', 'Tema', 'Funcoes_JSON', 'Obs', 'AtualizadoEm']);
+  }
+  return sh;
+}
+
+function listarEscalasPlanilha() {
+  try {
+    var sh = getOrCreateEscalasSheet_();
+    var rows = sh.getDataRange().getValues();
+    var out = [];
+    for (var i = 1; i < rows.length; i++) {
+      if (!rows[i][0]) continue;
+      var funcoes = {};
+      try { funcoes = JSON.parse(rows[i][4] || '{}'); } catch (e) {}
+      out.push({
+        id: String(rows[i][0]),
+        data: String(rows[i][1] || ''),
+        culto: String(rows[i][2] || ''),
+        tema: String(rows[i][3] || ''),
+        funcoes: funcoes,
+        obs: String(rows[i][5] || '')
+      });
+    }
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', escalas: out }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function salvarEscalaPlanilha(escala) {
+  try {
+    if (!escala || !escala.id) {
+      return ContentService
+        .createTextOutput(JSON.stringify({ status: 'error', message: 'Escala inválida' }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
+    var sh = getOrCreateEscalasSheet_();
+    var rows = sh.getDataRange().getValues();
+    var rowData = [
+      String(escala.id),
+      String(escala.data || ''),
+      String(escala.culto || ''),
+      String(escala.tema || ''),
+      JSON.stringify(escala.funcoes || {}),
+      String(escala.obs || ''),
+      new Date().toISOString()
+    ];
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(escala.id)) {
+        sh.getRange(i + 1, 1, 1, rowData.length).setValues([rowData]);
+        return ContentService
+          .createTextOutput(JSON.stringify({ status: 'ok', updated: true }))
+          .setMimeType(ContentService.MimeType.JSON);
+      }
+    }
+    sh.appendRow(rowData);
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok', created: true }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}
+
+function excluirEscalaPlanilha(id) {
+  try {
+    var sh = getOrCreateEscalasSheet_();
+    var rows = sh.getDataRange().getValues();
+    for (var i = 1; i < rows.length; i++) {
+      if (String(rows[i][0]) === String(id)) {
+        sh.deleteRow(i + 1);
+        break;
+      }
+    }
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'ok' }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
 }

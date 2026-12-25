@@ -8,9 +8,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="DOXA" />
   <title>DOXA — Equipe de Louvor e Adoração</title>
-  <link rel="manifest" href="./manifest.json?v=7.0.7" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=7.0.7" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=7.0.7" />
+  <link rel="manifest" href="./manifest.json?v=7.0.8" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./Logo.png?v=7.0.8" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./Logo.png?v=7.0.8" />
   <script>
     window.__DOXA_ICON_PNG__ = "./Logo.png";
     window.__doxaWaitingSw = null;
@@ -21,7 +21,7 @@
         window.location.reload();
       }
     };
-    window.DOXA_APP_VERSION = "7.0.7";
+    window.DOXA_APP_VERSION = "7.0.8";
     window.forceClearPwaCacheAndReload = async function() {
       try {
         if ("caches" in window) {
@@ -65,7 +65,7 @@
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
-  <link rel="stylesheet" href="./css/theme.css?v=7.0.7" />
+  <link rel="stylesheet" href="./css/theme.css?v=7.0.8" />
 </head>
 <body class="min-h-screen flex flex-col relative">
 
@@ -73,7 +73,7 @@
   <div id="pwa-update-banner" class="hidden fixed top-0 left-0 right-0 z-[100] bg-black border-b-2 border-amber-400 px-4 py-2.5 items-center justify-between gap-3 shadow-2xl">
     <div class="flex items-center gap-2 text-xs font-extrabold text-amber-300">
       <i class="fa-solid fa-sparkles"></i>
-      <span>Nova versão do DOXA (v7.0.7) disponível!</span>
+      <span>Nova versão do DOXA (v7.0.8) disponível!</span>
     </div>
     <button type="button" onclick="applyPwaUpdateNow()" class="px-3.5 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black uppercase">Atualizar Agora</button>
   </div>
@@ -126,7 +126,7 @@
         </div>
       </div>
     </div>
-    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v7.0.7</div>
+    <div class="text-[11px] text-zinc-600 tracking-wider uppercase font-semibold z-10">DOXA • Louvor e Adoração • v7.0.8</div>
   </div>
 
   <!-- MENU LATERAL (☰) -->
@@ -136,7 +136,7 @@
       <div class="flex items-center justify-between border-b border-slate-800 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-xl bg-black border border-zinc-700 flex items-center justify-center text-white font-black">DX</div>
-          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">DOXA v7.0.7</span></div>
+          <div><span class="text-lg font-black text-white font-doxa block leading-none">DOXA</span><span class="text-[10px] text-indigo-400 font-semibold">DOXA v7.0.8</span></div>
         </div>
         <button onclick="closeSideDrawer()" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center"><i class="fa-solid fa-xmark"></i></button>
       </div>
@@ -170,7 +170,7 @@
             <span id="drawer-offline-count" class="text-[10px] px-2 py-0.5 rounded-full bg-teal-900/60 text-teal-200">Ativo</span>
           </button>
           <button onclick="forceClearPwaCacheAndReload()" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-bold text-amber-300 hover:bg-slate-800 flex items-center justify-between">
-            <span class="flex items-center gap-3"><i class="fa-solid fa-arrows-rotate w-5 text-center"></i><span>Atualizar App (v7.0.7)</span></span>
+            <span class="flex items-center gap-3"><i class="fa-solid fa-arrows-rotate w-5 text-center"></i><span>Atualizar App (v7.0.8)</span></span>
             <span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Cache</span>
           </button>
           <button onclick="closeSideDrawer(); showLandingScreen();" class="w-full px-3.5 py-2 rounded-xl text-left text-xs font-semibold text-slate-400 hover:bg-slate-800 flex items-center gap-3">
@@ -1095,20 +1095,21 @@
     </div>
   </div>
 
-  <!-- MÓDULOS DOXA v7.0.7 -->
-  <script src="./js/core.js?v=7.0.7"></script>
-  <script src="./js/medley-pro.js?v=7.0.7"></script>
-  <script src="./js/vs-live.js?v=7.0.7"></script>
-  <script src="./js/gdrum-pro.js?v=7.0.7"></script>
-  <script src="./js/pdf-doxa.js?v=7.0.7"></script>
-  <script src="./js/palco.js?v=7.0.7"></script>
-  <script src="./js/chartbuilder.js?v=7.0.7"></script>
-  <script src="./js/ensaio.js?v=7.0.7"></script>
-  <script src="./js/celula.js?v=7.0.7"></script>
-  <script src="./js/auditoria.js?v=7.0.7"></script>
-  <script src="./js/paineis.js?v=7.0.7"></script>
-  <script src="./js/biblia.js?v=7.0.7"></script>
-  <script src="./js/fundos.js?v=7.0.7"></script>
+  <!-- MÓDULOS DOXA v7.0.8 -->
+  <script src="./js/core.js?v=7.0.8"></script>
+  <script src="./js/medley-pro.js?v=7.0.8"></script>
+  <script src="./js/ministerio.js?v=7.0.8"></script>
+  <script src="./js/vs-live.js?v=7.0.8"></script>
+  <script src="./js/gdrum-pro.js?v=7.0.8"></script>
+  <script src="./js/pdf-doxa.js?v=7.0.8"></script>
+  <script src="./js/palco.js?v=7.0.8"></script>
+  <script src="./js/chartbuilder.js?v=7.0.8"></script>
+  <script src="./js/ensaio.js?v=7.0.8"></script>
+  <script src="./js/celula.js?v=7.0.8"></script>
+  <script src="./js/auditoria.js?v=7.0.8"></script>
+  <script src="./js/paineis.js?v=7.0.8"></script>
+  <script src="./js/biblia.js?v=7.0.8"></script>
+  <script src="./js/fundos.js?v=7.0.8"></script>
 
   <script>
     (function() {

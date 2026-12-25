@@ -1,8 +1,8 @@
 // ============================================================================
-// DOXA v7.0.7 — CONSTRUTOR DE MEDLEY PRO + EDITOR DE CIFRA POR REGIÕES (VS)
+// DOXA v7.0.8 — CONSTRUTOR DE MEDLEY PRO + EDITOR DE CIFRA POR REGIÕES (VS)
 // Carregar como ./js/medley-pro.js (logo após ./js/core.js).
 //
-// Novidades v7.0.7:
+// Novidades v7.0.8:
 // - Correção definitiva da exibição de Lyrics do Medley no DOXA Remote:
 //   * Track "Lyrics" gerada como Track 1 (antes de "Holyrics MIDI" e fora de
 //     qualquer pasta ISBUS), sem Mute (MUTESOLO 0 0 0 + MAINSEND 0 0),
@@ -458,6 +458,7 @@
   window.syncAllMedleySources = async function (forceRefresh = true) {
     ensureMedleysDomAndNav();
     injectMedleyProOptionsPanel();
+        injectSaveMedleyToBankButton();
     const icon = document.getElementById("medleys-sync-icon");
     if (icon) icon.classList.add("fa-spin");
 
@@ -510,7 +511,7 @@
             <i class="fa-solid fa-wand-magic-sparkles"></i>
             <span>Opções do Projeto REAPER (.RPP) &amp; Transições Naturais</span>
           </span>
-          <span class="text-[10px] text-slate-400">v7.0.7 • Lyrics Remote Fix + Voz estrita</span>
+          <span class="text-[10px] text-slate-400">v7.0.8 • Lyrics Remote Fix + Voz estrita</span>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-200">
           <label class="flex items-center gap-2 cursor-pointer bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800 hover:border-amber-500/40">
@@ -572,6 +573,7 @@
   window.openSavedMedleyInEditor = function (medleyId) {
     if (_origOpenSavedMedleyV706) _origOpenSavedMedleyV706(medleyId);
     injectMedleyProOptionsPanel();
+        injectSaveMedleyToBankButton();
     preloadActiveMedleyAutomations(false);
   };
 
@@ -679,6 +681,7 @@
   const _origRenderMedleyBlocksV706 = window.renderMedleyBlocksList;
   window.renderMedleyBlocksList = function () {
     injectMedleyProOptionsPanel();
+        injectSaveMedleyToBankButton();
     if (_origRenderMedleyBlocksV706) _origRenderMedleyBlocksV706();
 
     const container = document.getElementById("medley-blocks-container");
@@ -1137,7 +1140,7 @@
   }
 
   // ==========================================================================
-  // 6. EXPORTADOR .RPP DE MEDLEY PRO (v7.0.7 — LYRICS TRACK 1 + VOZ ESTRITA)
+  // 6. EXPORTADOR .RPP DE MEDLEY PRO (v7.0.8 — LYRICS TRACK 1 + VOZ ESTRITA)
   // ==========================================================================
   window.exportActiveMedleyToReaper = async function (downloadOffline = false) {
     if (!activeMedley || !activeMedley.blocks || activeMedley.blocks.length === 0) {
@@ -2440,12 +2443,451 @@
     }
   };
 
+
+  // ==========================================================================
+  // 9. PDF DO MEDLEY COM CABEÇALHO PADRÃO DOXA EM TODAS AS PÁGINAS (v7.0.8)
+  // ==========================================================================
+  window.exportActiveMedleyPdf = async function () {
+    const art = await window.buildActiveMedleyUnifiedArtifacts();
+    if (!art) return;
+    if (typeof PDFLib === "undefined") {
+      alert("Biblioteca PDF ainda carregando. Tente novamente em alguns segundos.");
+      return;
+    }
+    try {
+      const pdfDoc = await PDFLib.PDFDocument.create();
+      const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+      const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+      const fontMono = await pdfDoc.embedFont(PDFLib.StandardFonts.Courier);
+      const fontMonoBold = await pdfDoc.embedFont(PDFLib.StandardFonts.CourierBold);
+
+      let logoImg = null;
+      try {
+        if (typeof DOXA_LOGO_TRIMMED_B64 === "string" && DOXA_LOGO_TRIMMED_B64.length > 100) {
+          logoImg = await pdfDoc.embedPng(base64ToUint8Array(DOXA_LOGO_TRIMMED_B64));
+        }
+      } catch (eLogo) {}
+
+      const W = 595.28, H = 841.89;
+      const HEADER_H = 82;
+      const CONTENT_TOP = H - HEADER_H - 22;
+      const FOOTER_SAFE_Y = 46;
+      const tomAlvoStr = (activeMedley && activeMedley.targetKey) ? activeMedley.targetKey : "Original/Modulado";
+
+      function drawDoxaMedleyHeader(pg, subtitleLabel) {
+        // Faixa preta + borda dourada padrão DOXA
+        pg.drawRectangle({ x: 0, y: H - HEADER_H, width: W, height: HEADER_H, color: PDFLib.rgb(0.05, 0.05, 0.07) });
+        pg.drawRectangle({ x: 0, y: H - HEADER_H - 3.5, width: W, height: 3.5, color: PDFLib.rgb(0.83, 0.68, 0.22) });
+
+        let textX = 32;
+        if (logoImg) {
+          const dims = logoImg.scaleToFit(54, 54);
+          pg.drawImage(logoImg, { x: 26, y: H - 68, width: dims.width, height: dims.height });
+          textX = 92;
+        }
+        pg.drawText("DOXA — MEDLEY OFICIAL", {
+          x: textX, y: H - 28, size: 11, font: fontBold, color: PDFLib.rgb(0.91, 0.78, 0.45)
+        });
+        pg.drawText(sanitizePdfWinAnsi(String(art.nome || "Medley DOXA").slice(0, 48)), {
+          x: textX, y: H - 48, size: 14, font: fontBold, color: PDFLib.rgb(1, 1, 1)
+        });
+        pg.drawText(sanitizePdfWinAnsi(`${subtitleLabel}  |  Tom Alvo: ${tomAlvoStr}  |  ${art.routeSummary.length} musicas`), {
+          x: textX, y: H - 67, size: 9, font: fontReg, color: PDFLib.rgb(0.80, 0.80, 0.85)
+        });
+      }
+
+      function addMedleyPage(subtitleLabel) {
+        const pg = pdfDoc.addPage([W, H]);
+        drawDoxaMedleyHeader(pg, subtitleLabel);
+        return pg;
+      }
+
+      // Página(s) de Roteiro / Mapa do Medley
+      let page = addMedleyPage("Roteiro & Transicoes");
+      let y = CONTENT_TOP;
+
+      art.routeSummary.forEach(item => {
+        if (y < FOOTER_SAFE_Y + 46) {
+          page = addMedleyPage("Roteiro & Transicoes (cont.)");
+          y = CONTENT_TOP;
+        }
+        page.drawRectangle({
+          x: 32, y: y - 30, width: W - 64, height: 42,
+          color: PDFLib.rgb(0.97, 0.96, 0.93),
+          borderColor: PDFLib.rgb(0.83, 0.68, 0.22),
+          borderWidth: 0.8
+        });
+        const l1 = sanitizePdfWinAnsi(`${item.ordem}. ${item.musica}   |   Tom: ${item.origKey} -> ${item.effKey} (${item.semitones >= 0 ? "+" + item.semitones : item.semitones} st)   |   ${item.bpm} BPM`);
+        const l2 = sanitizePdfWinAnsi(`Corte: ${item.corte}   |   ${item.transicao}`);
+        page.drawText(l1.slice(0, 92), { x: 42, y: y - 5, size: 10, font: fontBold, color: PDFLib.rgb(0.08, 0.08, 0.1) });
+        page.drawText(l2.slice(0, 100), { x: 42, y: y - 20, size: 8.5, font: fontReg, color: PDFLib.rgb(0.4, 0.3, 0.08) });
+        y -= 50;
+      });
+
+      // Páginas da Cifra Unificada (TODAS com cabeçalho padrão DOXA!)
+      page = addMedleyPage("Cifra Unificada");
+      y = CONTENT_TOP;
+      const lines = art.unifiedChordTxt.replace(/\r\n/g, "\n").split("\n");
+      lines.forEach(rawLn => {
+        if (y < FOOTER_SAFE_Y) {
+          page = addMedleyPage("Cifra Unificada (cont.)");
+          y = CONTENT_TOP;
+        }
+        const cleanLn = sanitizePdfWinAnsi(rawLn);
+        if (!cleanLn) { y -= 10; return; }
+        const isHeader = cleanLn.startsWith("===") || cleanLn.startsWith(">>>");
+        const isChd = !isHeader && (typeof isChordLine === "function" && isChordLine(rawLn));
+        const isSec = !isHeader && /^\[.*\]$/.test(cleanLn);
+
+        const fnt = (isHeader || isChd || isSec) ? fontMonoBold : fontMono;
+        const col = isChd
+          ? PDFLib.rgb(0.80, 0.12, 0.12)
+          : (isHeader ? PDFLib.rgb(0.60, 0.43, 0.05) : (isSec ? PDFLib.rgb(0.06, 0.45, 0.25) : PDFLib.rgb(0.1, 0.1, 0.12)));
+
+        page.drawText(cleanLn.slice(0, 92), { x: 34, y, size: isHeader ? 9.5 : 9, font: fnt, color: col });
+        y -= isHeader ? 14 : 12;
+      });
+
+      // Rodapé padrão em todas as páginas (Página X de Y)
+      const allPages = pdfDoc.getPages();
+      const totalPages = allPages.length;
+      allPages.forEach((pg, idx) => {
+        pg.drawLine({
+          start: { x: 32, y: 28 }, end: { x: W - 32, y: 28 },
+          thickness: 0.6, color: PDFLib.rgb(0.83, 0.68, 0.22)
+        });
+        pg.drawText(sanitizePdfWinAnsi(`DOXA — Equipe de Louvor e Adoracao  |  ${art.nome}`), {
+          x: 32, y: 15, size: 8, font: fontReg, color: PDFLib.rgb(0.45, 0.45, 0.5)
+        });
+        pg.drawText(`Pagina ${idx + 1} de ${totalPages}`, {
+          x: W - 96, y: 15, size: 8, font: fontBold, color: PDFLib.rgb(0.35, 0.35, 0.4)
+        });
+      });
+
+      const pdfBytes = await pdfDoc.save();
+      const safePdf = sanitizeFileSystemName(`Medley_DOXA_${art.nome}.pdf`, "Medley_DOXA.pdf", "pdf");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+      a.download = safePdf;
+      a.click();
+    } catch (e) {
+      alert("Erro ao gerar PDF do Medley: " + (e.message || e));
+    }
+  };
+
+  // ==========================================================================
+  // 10. SALVAR MEDLEY NO BANCO DE MÚSICAS (PLANILHA + CIFRA .TXT NO DRIVE)
+  // ==========================================================================
+  window.saveActiveMedleyToSongBank = async function () {
+    const art = await window.buildActiveMedleyUnifiedArtifacts();
+    if (!art) return;
+    if (!scriptUrl) {
+      alert("URL do Apps Script não configurada.");
+      return;
+    }
+
+    const statusBox = document.getElementById("medley-export-status");
+    if (statusBox) {
+      statusBox.classList.remove("hidden");
+      statusBox.innerHTML = `<p class="font-bold text-amber-300"><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Salvando "${art.nome}" no Banco de Músicas e gravando a cifra .TXT no Drive...</p>`;
+    }
+
+    try {
+      const medleyTitle = art.nome.trim().toLowerCase().startsWith("medley")
+        ? art.nome.trim()
+        : `Medley - ${art.nome.trim()}`;
+
+      const existing = window.findFullSongByName(medleyTitle);
+      const firstBlock = (activeMedley && activeMedley.blocks && activeMedley.blocks[0]) || {};
+      const effTom = (activeMedley && activeMedley.targetKey)
+        ? activeMedley.targetKey
+        : (art.routeSummary[0] ? art.routeSummary[0].effKey : (firstBlock.origKey || "C"));
+      const effBpm = (activeMedley && activeMedley.bpmMode === "LOCK_BPM" && activeMedley.targetBpm)
+        ? String(activeMedley.targetBpm)
+        : String(firstBlock.origBpm || 120);
+      const autorList = art.routeSummary.map(r => r.musica).join(" + ").slice(0, 120);
+
+      // 1. Grava cifra unificada (.TXT) na pasta Cifras do Google Drive
+      const resTxt = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "salvarCifraTxtDrive",
+          musica: medleyTitle,
+          texto: art.unifiedChordTxt
+        })
+      });
+      const dTxt = await resTxt.json();
+      if (!dTxt || dTxt.status !== "ok") {
+        throw new Error((dTxt && dTxt.message) || "Erro ao salvar cifra .TXT do medley no Drive");
+      }
+      await dbPut("chords", "txt_" + normalizeSongKey(medleyTitle), art.unifiedChordTxt);
+
+      // 2. Cadastra ou atualiza o Medley na planilha Banco de Músicas
+      const songPayload = {
+        action: "saveSong",
+        song: {
+          id: existing ? existing.id : undefined,
+          vezes: existing ? (Number(existing.vezes) || 0) : 0,
+          musica: medleyTitle,
+          autor: autorList,
+          tom: effTom,
+          tempo: effBpm,
+          categoria: "Medley, Adoração",
+          dificuldade: "Média",
+          ref: `Medley (${art.routeSummary.length} músicas)`,
+          audio: existing ? (existing.audio || "") : "",
+          cifra: existing ? (existing.cifra || "") : "",
+          cifraDoxa: medleyTitle,
+          letra: existing ? (existing.letra || "") : ""
+        }
+      };
+
+      const resSong = await fetch(scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(songPayload)
+      });
+      const dSong = await resSong.json();
+      if (!dSong || dSong.status !== "ok") {
+        throw new Error((dSong && dSong.message) || "Erro ao salvar medley no Banco de Músicas");
+      }
+
+      if (typeof syncFromGoogleSheet === "function") {
+        await syncFromGoogleSheet(true);
+      }
+
+      if (statusBox) {
+        statusBox.innerHTML = `<p class="font-bold text-emerald-300">✅ <strong>${medleyTitle}</strong> salvo no Banco de Músicas (Tom: ${effTom} • ${effBpm} BPM) e cifra <code>${dTxt.fileName || (medleyTitle + ".txt")}</code> gravada no Drive! Agora você já pode incluí-lo no Repertório e gerar o PDF completo do culto.</p>`;
+      }
+    } catch (err) {
+      if (statusBox) {
+        statusBox.innerHTML = `<div class="text-rose-400">Erro ao salvar medley no Banco de Músicas: ${err.message || err}</div>`;
+      }
+    }
+  };
+
+  function injectSaveMedleyToBankButton() {
+    const view = document.getElementById("view-medleys");
+    if (!view || document.getElementById("btn-medley-save-to-bank")) return;
+    const pdfBtn = view.querySelector("button[onclick*='exportActiveMedleyPdf']");
+    if (pdfBtn) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.id = "btn-medley-save-to-bank";
+      btn.onclick = () => window.saveActiveMedleyToSongBank();
+      btn.className = "px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow";
+      btn.title = "Cadastra este Medley no Banco de Músicas e salva a cifra unificada na pasta Cifras do Drive para usar no Repertório e no PDF do culto";
+      btn.innerHTML = `<i class="fa-solid fa-database"></i><span>Salvar no Banco de Músicas</span>`;
+      pdfBtn.insertAdjacentElement("afterend", btn);
+    }
+  }
+
+  // ==========================================================================
+  // 11. FIX DO .RPP NO DOXA VS (INCLUI REGIÕES + TRACK LYRICS TRACK 1 + MIDI)
+  // ==========================================================================
+  // Garante que buildReaperLyricsTrackXml gere a track Lyrics no formato compatível com DOXA Remote
+  const _origBuildReaperLyricsV708 = window.buildReaperLyricsTrackXml;
+  window.buildReaperLyricsTrackXml = function (slidesArr, songLenSec) {
+    const proXml = buildMedleyLyricsTrackXmlPro(slidesArr, songLenSec);
+    if (proXml) return proXml;
+    return _origBuildReaperLyricsV708 ? _origBuildReaperLyricsV708(slidesArr, songLenSec) : "";
+  };
+
+  // No DOXA VS, pré-carrega o doxa_automacao.json da música ativa e força o layout PER_SONG_V4
+  // (que gera todas as Regiões de seção + Track Lyrics + Holyrics MIDI igual ao Repertório)
+  const _origExportCurrentVsToReaper = window.exportCurrentVsSongToReaper;
+  window.exportCurrentVsSongToReaper = async function () {
+    if (typeof selectedVsFolderRef !== "undefined" && selectedVsFolderRef && typeof selectedVsFolderName !== "undefined" && selectedVsFolderName) {
+      try {
+        const autoData = await fetchMedleyBlockAutomation({
+          musica: selectedVsFolderName,
+          folderRef: selectedVsFolderRef
+        }, false);
+        if (autoData) {
+          const savedMidis = (await dbGet("catalog", "midiAutomations")) || {};
+          const cat = window.findFullSongByName(selectedVsFolderName);
+          savedMidis[normalizeSongKey(selectedVsFolderName)] = autoData;
+          if (cat && cat.musica) savedMidis[normalizeSongKey(cat.musica)] = autoData;
+          await dbPut("catalog", "midiAutomations", savedMidis);
+          if (typeof customMidiMemory !== "undefined") {
+            customMidiMemory = savedMidis;
+          }
+        }
+      } catch (eAutoVs) {}
+    }
+
+    if (_origExportCurrentVsToReaper) {
+      await _origExportCurrentVsToReaper();
+    }
+
+    // Seleciona PER_SONG_V4 automaticamente para músicas avulsas do DOXA VS (ativa Regiões + Lyrics!)
+    const layoutSel = document.getElementById("reaper-export-layout");
+    if (layoutSel) {
+      layoutSel.value = "PER_SONG_V4";
+    }
+  };
+
+  // ==========================================================================
+  // 12. ORDENAÇÃO NO BANCO DE MÚSICAS (NÚMEROS E "(" POR ÚLTIMO) +
+  //     EXPLORAR POR MOMENTO DO CULTO & OCASIÕES ESPECIAIS
+  // ==========================================================================
+  function isSpecialLeadingSongTitle(title) {
+    const s = String(title || "").trim();
+    return /^[0-9(]/.test(s);
+  }
+
+  function sortSongsLettersFirstInPlace() {
+    if (!Array.isArray(songs) || songs.length < 2) return;
+    songs.sort((a, b) => {
+      const ma = String((a && a.musica) || "").trim();
+      const mb = String((b && b.musica) || "").trim();
+      const sa = isSpecialLeadingSongTitle(ma) ? 1 : 0;
+      const sb = isSpecialLeadingSongTitle(mb) ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return ma.localeCompare(mb, "pt-BR", { numeric: true, sensitivity: "base" });
+    });
+  }
+
+  const EXPLORE_GROUPS = [
+    {
+      id: "momentos",
+      title: "Momentos do Culto",
+      icon: "fa-clock",
+      color: "amber",
+      chips: [
+        { label: "Abertura / Celebração", query: "celebra" },
+        { label: "Adoração", tag: "Adoração" },
+        { label: "Ministração / Palavra", query: "ministra" },
+        { label: "Oferta / Gratidão", query: "gratid" },
+        { label: "Encerramento", query: "envio" },
+        { label: "Medleys", tag: "Medley" }
+      ]
+    },
+    {
+      id: "temas",
+      title: "Temas Espirituais",
+      icon: "fa-heart",
+      color: "emerald",
+      chips: [
+        { label: "Fé & Confiança", query: "fé" },
+        { label: "Graça & Cruz", query: "cruz" },
+        { label: "Espírito Santo", query: "espírito" },
+        { label: "Santidade", query: "santo" },
+        { label: "Vitória / Guerra", query: "vitória" },
+        { label: "Cura & Consolo", query: "cura" }
+      ]
+    },
+    {
+      id: "ocasioes",
+      title: "Ocasiões Especiais",
+      icon: "fa-star",
+      color: "cyan",
+      chips: [
+        { label: "Santa Ceia", query: "ceia" },
+        { label: "Batismo", query: "batismo" },
+        { label: "Páscoa / Cruz", query: "sangue" },
+        { label: "Natal", query: "natal" },
+        { label: "Família", query: "família" },
+        { label: "Missões", query: "nações" }
+      ]
+    }
+  ];
+
+  window.doxaApplyExploreQuickFilter = function (tagVal, queryVal, label) {
+    const searchEl = document.getElementById("search-input");
+    const tagEl = document.getElementById("filter-tag");
+    if (tagEl) {
+      if (tagVal) {
+        // Procura match case-insensitive nas opções do select de categorias
+        const opt = Array.from(tagEl.options).find(o => o.value.toLowerCase() === tagVal.toLowerCase() || o.value.toLowerCase().includes(tagVal.toLowerCase()));
+        if (opt) {
+          tagEl.value = opt.value;
+          if (searchEl) searchEl.value = "";
+        } else {
+          tagEl.value = "";
+          if (searchEl) searchEl.value = tagVal;
+        }
+      } else {
+        tagEl.value = "";
+        if (searchEl) searchEl.value = queryVal || "";
+      }
+    } else if (searchEl) {
+      searchEl.value = queryVal || tagVal || "";
+    }
+
+    const badge = document.getElementById("doxa-explore-active-pill");
+    if (badge) {
+      badge.classList.remove("hidden");
+      badge.innerHTML = `Filtro rápido: <strong>${label}</strong> <button type="button" onclick="window.doxaClearExploreQuickFilter()" class="ml-1.5 text-rose-300 hover:text-white">✕</button>`;
+    }
+    if (typeof resetPageAndRenderSongs === "function") resetPageAndRenderSongs();
+  };
+
+  window.doxaClearExploreQuickFilter = function () {
+    const badge = document.getElementById("doxa-explore-active-pill");
+    if (badge) badge.classList.add("hidden");
+    if (typeof clearFilters === "function") clearFilters();
+  };
+
+  window.doxaToggleExploreBankBar = function () {
+    const body = document.getElementById("doxa-explore-bank-body");
+    const chev = document.getElementById("doxa-explore-bank-chev");
+    if (!body) return;
+    const isHidden = body.classList.toggle("hidden");
+    if (chev) chev.style.transform = isHidden ? "rotate(0deg)" : "rotate(180deg)";
+  };
+
+  function injectExploreMomentoOcasiaoBar() {
+    const viewMusicas = document.getElementById("view-musicas");
+    if (!viewMusicas || document.getElementById("doxa-explore-bank-card")) return;
+
+    const card = document.createElement("div");
+    card.id = "doxa-explore-bank-card";
+    card.className = "bg-slate-900/95 border border-amber-500/30 rounded-2xl p-3 space-y-2.5 shadow-lg";
+    card.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onclick="window.doxaToggleExploreBankBar()" class="flex items-center gap-2 text-xs font-extrabold text-amber-300 hover:text-amber-200">
+          <i class="fa-solid fa-compass"></i>
+          <span>Explorar por Momento do Culto, Tema &amp; Ocasiões Especiais</span>
+          <i id="doxa-explore-bank-chev" class="fa-solid fa-chevron-down text-[10px] transition-transform"></i>
+        </button>
+        <span id="doxa-explore-active-pill" class="hidden text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-200"></span>
+      </div>
+      <div id="doxa-explore-bank-body" class="hidden grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800">
+        ${EXPLORE_GROUPS.map(g => `
+          <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 space-y-2">
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-${g.color}-300 flex items-center gap-1.5">
+              <i class="fa-solid ${g.icon}"></i><span>${g.title}</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${g.chips.map(ch => `
+                <button type="button" onclick="window.doxaApplyExploreQuickFilter('${(ch.tag || "").replace(/'/g, "\\'")}','${(ch.query || "").replace(/'/g, "\\'")}','${ch.label.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-${g.color}-500/20 border border-slate-700 hover:border-${g.color}-500/40 text-[11px] font-semibold text-slate-200 hover:text-white transition">
+                  ${ch.label}
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    viewMusicas.insertBefore(card, viewMusicas.firstChild);
+  }
+
+  const _origRenderSongsV708 = window.renderSongs;
+  window.renderSongs = function () {
+    injectExploreMomentoOcasiaoBar();
+    sortSongsLettersFirstInPlace();
+    if (_origRenderSongsV708) _origRenderSongsV708();
+  };
+
   const _origSwitchTabMedleyPro = window.switchTab;
   window.switchTab = function (tab) {
     if (_origSwitchTabMedleyPro) _origSwitchTabMedleyPro(tab);
     if (tab === "medleys") {
       setTimeout(() => {
         injectMedleyProOptionsPanel();
+        injectSaveMedleyToBankButton();
         if (activeMedley && Array.isArray(activeMedley.blocks) && activeMedley.blocks.length > 0) {
           preloadActiveMedleyAutomations(false);
         }
@@ -2463,7 +2905,10 @@
   };
 
   injectMedleyProOptionsPanel();
+        injectSaveMedleyToBankButton();
   injectVsBuilderChordRegionsEditor();
         injectMidiFullMixAndChordShortcut();
-  console.log("[DOXA] Medley Pro + Editor de Cifra por Regiões + Remote Lyrics Fix v7.0.7 carregado.");
+  injectExploreMomentoOcasiaoBar();
+  sortSongsLettersFirstInPlace();
+  console.log("[DOXA] Medley Pro + Editor de Cifra por Regiões + Remote Lyrics Fix v7.0.8 carregado.");
 })();
